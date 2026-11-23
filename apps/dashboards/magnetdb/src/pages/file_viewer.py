@@ -1,10 +1,5 @@
 import dash
-import dash_selectors as selectors
-import i18n
-import magnetdb_analysis as db
-import magnetdb_plot as plot
 import pandas as pd
-import style_editor
 from dash import (
     ALL,
     Input,
@@ -19,6 +14,12 @@ from dash import (
 from dash.exceptions import PreventUpdate
 from plotly import graph_objects as go
 from python_magnetrun.utils.timezone import local_to_utc_naive
+
+import dash_selectors as selectors
+import i18n
+import magnetdb_analysis as db
+import magnetdb_plot as plot
+import style_editor
 
 dash.register_page(
     __name__,
@@ -283,8 +284,9 @@ def update_magnets_table(selected_assembly, selected_db):
     Input("dd-assembly", "value"),
     Input("dd-x-axis", "value"),
     Input({"type": "dynamic-graph", "index": ALL}, "relayoutData"),
+    Input("dd-database", "value"),
 )
-def update_file_stats(selected_file, selected_assembly, x_mode, all_relayout_data):
+def update_file_stats(selected_file, selected_assembly, x_mode, all_relayout_data, selected_db):
     empty = selectors.file_stats_banner(None, None), plot.field_histogram_figure(None)
     if not selected_file or not selected_assembly:
         return empty
@@ -329,9 +331,26 @@ def update_file_stats(selected_file, selected_assembly, x_mode, all_relayout_dat
 
     field_stats = db.get_field_column_stats([mrun], x_range=analysis_range, x_col=x_mode)
     energy_stats = db.get_energy_stats([mrun], x_range=analysis_range, x_col=x_mode)
+    # SupraField / TotalField of this pupitre file (M8 Hybrid)
+    pupitre_field_stats = db.get_pupitre_field_stats([mrun], x_range=analysis_range, x_col=x_mode)
+
+    # Hybrid sources of the overview record holding this file: shown when
+    # there are any, or as "none" for an assembly with a supra magnet.
+    hybrid_files = db.get_hybrid_sources_for_pupitre(housing, selected_file, selected_db)
+    if not (hybrid_files and any(hybrid_files.values())) and db.assembly_has_supra(
+        selected_assembly, selected_db
+    ):
+        hybrid_files = {}
+    elif hybrid_files is not None and not any(hybrid_files.values()):
+        hybrid_files = None
 
     banner = selectors.file_stats_banner(
-        duration, field_stats, energy_stats=energy_stats, zoomed=x_range is not None
+        duration,
+        field_stats,
+        energy_stats=energy_stats,
+        zoomed=x_range is not None,
+        hybrid_files=hybrid_files,
+        extra_field_stats=pupitre_field_stats,
     )
     return banner, plot.field_histogram_figure(field_stats)
 
@@ -523,7 +542,7 @@ def update_sensors_menus(
 
     # SUPERVISION groups with no native counterpart in this file (e.g. a
     # Pigbrother file has no "Refroidissement" group; "Water_Resistivity" and
-    # "Nitrogen_Level" never have one in any format) get their own fresh block.
+    # "Loop_Pressurisation" never have one in any format) get their own fresh block.
     for group_name in supervision_groups:
         if group_name in covered_supervision_groups:
             continue
@@ -713,13 +732,7 @@ def update_outputs(
                 # Match onto the Pupitre file's own timestamps (nominally 1 Hz,
                 # like `hourly`, but not a perfectly regular grid) rather than
                 # plotting Hybrid's independent 1 Hz grid.
-                hybrid_df = pd.merge_asof(
-                    pupitre_df[["t", "timestamp"]],
-                    hourly.rename(columns={"I_BOB": "hybrid:I_BOB"}),
-                    on="timestamp",
-                    direction="nearest",
-                    tolerance=pd.Timedelta("0.5s"),
-                )
+                hybrid_df = db.align_hybrid_to_pupitre(pupitre_df, hourly)
                 hybrid_fig = plot.create_plot(
                     hybrid_df,
                     selected_x,

@@ -3,9 +3,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+import pandas as pd
+
 import magnetdb_analysis as db
 import magnetdb_plot as plot
-import pandas as pd
 
 DB_PATH = str(Path(__file__).resolve().parents[4] / "to_duckdb" / "test-magnetdb.duckdb")
 DB_2026_10_08_PATH = str(
@@ -233,6 +234,26 @@ def test_get_field_column_stats_time_range_narrows_sample_count(monkeypatch):
     assert len(zoomed["values"]) < len(full["values"])
 
 
+def test_get_field_column_stats_custom_candidates(monkeypatch):
+    monkeypatch.chdir(Path(__file__).resolve().parent)
+    pupitre = db.load_mrun_object(_PUPITRE_FILE, _HOUSING)
+    tdms = db.load_mrun_object(_TDMS_FILE, _HOUSING)
+    assert db.get_field_column_stats([pupitre], candidates=("Field",))["column"] == "Field"
+    assert db.get_field_column_stats([pupitre], candidates=("Champ_magn",)) is None
+    assert db.get_field_column_stats([tdms], candidates=("Champ_magn",))["column"] == "Champ_magn"
+
+
+def test_get_pupitre_field_stats_skips_tdms_and_missing_columns(monkeypatch):
+    monkeypatch.chdir(Path(__file__).resolve().parent)
+    pupitre = db.load_mrun_object(_PUPITRE_FILE, _HOUSING)
+    tdms = db.load_mrun_object(_TDMS_FILE, _HOUSING)
+    stats = db.get_pupitre_field_stats([tdms, pupitre], columns=("Field", "SupraField"))
+    assert [s["column"] for s in stats] == ["Field"]
+    assert stats[0]["unit"] == "tesla"
+    # Champ_magn exists only in the TDMS run, which is not a pupitre source
+    assert db.get_pupitre_field_stats([tdms, pupitre], columns=("Champ_magn",)) == []
+
+
 def test_get_energy_stats_pupitre_and_tdms(monkeypatch):
     monkeypatch.chdir(Path(__file__).resolve().parent)
     pupitre = db.load_mrun_object(_PUPITRE_FILE, _HOUSING)
@@ -240,6 +261,17 @@ def test_get_energy_stats_pupitre_and_tdms(monkeypatch):
     assert db.get_energy_stats([pupitre])["n_included"] == 1
     assert db.get_energy_stats([tdms])["n_included"] == 1
     assert db.get_energy_stats([tdms])["energy_mwh"] > 0
+
+
+def test_get_energy_stats_power_keys_override(monkeypatch):
+    monkeypatch.chdir(Path(__file__).resolve().parent)
+    pupitre = db.load_mrun_object(_PUPITRE_FILE, _HOUSING)
+    tdms = db.load_mrun_object(_TDMS_FILE, _HOUSING)
+    pmagnet = db.get_energy_stats([pupitre], power_keys=db.PMAGNET_POWER_KEYS)
+    assert pmagnet["n_included"] == 1  # the sample's Pmagnet is all zeros: no value check
+    # the override has no TDMS entry: an Overview run does not contribute
+    assert db.get_energy_stats([tdms], power_keys=db.PMAGNET_POWER_KEYS) is None
+    assert db.get_energy_stats([tdms, pupitre], power_keys=db.PMAGNET_POWER_KEYS)["n_included"] == 1
 
 
 def test_get_energy_stats_time_range_reduces_total(monkeypatch):

@@ -1,10 +1,5 @@
 import dash
-import dash_selectors as selectors
-import i18n
-import magnetdb_analysis as db
-import magnetdb_plot as plot
 import pandas as pd
-import style_editor
 from dash import (
     ALL,
     Input,
@@ -19,6 +14,12 @@ from dash import (
 from dash.exceptions import PreventUpdate
 from plotly import graph_objects as go
 from python_magnetrun.utils.timezone import local_to_utc_naive
+
+import dash_selectors as selectors
+import i18n
+import magnetdb_analysis as db
+import magnetdb_plot as plot
+import style_editor
 
 dash.register_page(
     __name__,
@@ -506,7 +507,7 @@ def update_sensors_menus(
 
     # SUPERVISION groups with no native counterpart in this file (e.g. a
     # Pigbrother file has no "Refroidissement" group; "Water_Resistivity" and
-    # "Nitrogen_Level" never have one in any format) get their own fresh block.
+    # "Loop_Pressurisation" never have one in any format) get their own fresh block.
     for group_name in supervision_groups:
         if group_name in covered_supervision_groups:
             continue

@@ -1,18 +1,20 @@
 import dash
-import dash_selectors as selectors
 import duckdb
-import i18n
-import magnetdb_analysis as db
 import pandas as pd
 import plotly.express as px
 from dash import Input, Output, html
 from dash.dash_table import DataTable
+from plotly import graph_objects as go
+
+import dash_selectors as selectors
+import i18n
+import magnetdb_analysis as db
 from experiment_links import (
     assembly_link,
     experiment_link,
     overview_record_link,
+    signal_stats_links,
 )
-from plotly import graph_objects as go
 
 # --- 1. ENREGISTREMENT ET LAYOUT DASH ---
 dash.register_page(
@@ -258,7 +260,7 @@ def overview_record_columns():
     return [
         (
             {"name": c, "id": c, "presentation": "markdown"}
-            if c in ("Overview Record", "Assembly")
+            if c in ("Overview Record", "Assembly", "Signal stats")
             else {"name": c, "id": c}
         )
         for c in ("Overview Record", "Assembly", "Housing", "Mode", "t0", "Signal stats")
@@ -295,6 +297,7 @@ def _overview_records_section(overview_df, start_date=None, end_date=None):
 
     table_df = overview_df.copy()
     table_df["Overview Record"] = table_df.apply(overview_record_link, axis=1)
+    table_df["Signal stats"] = table_df.apply(signal_stats_links, axis=1)
     table_df["Assembly"] = table_df.apply(assembly_link, axis=1)
     table_df["t0"] = table_df["t0"].apply(i18n.format_date)
 

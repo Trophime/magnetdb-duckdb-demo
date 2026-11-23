@@ -95,6 +95,11 @@ msgstr "Durée : {value:.1f} s"
 msgid "Energy: {value:.3g} MWh"
 msgstr "Énergie : {value:.3g} MWh"
 
+#: src/dash_selectors.py
+#, python-brace-format
+msgid "Energy check: Pmagnet {pupitre:.3g} MWh (pupitre), Puissance_Alims {overview:.3g} MWh (Overview), difference {diff:+.1f} %"
+msgstr "Contrôle d'énergie : Pmagnet {pupitre:.3g} MWh (pupitre), Puissance_Alims {overview:.3g} MWh (Overview), écart {diff:+.1f} %"
+
 #: src/dash_selectors.py:470
 msgid "(zoomed range)"
 msgstr "(plage zoomée)"
@@ -102,6 +107,18 @@ msgstr "(plage zoomée)"
 #: src/dash_selectors.py:472
 msgid "Pupitre sources: "
 msgstr "Sources pupitre : "
+
+#: src/dash_selectors.py
+msgid "Hybrid sources: "
+msgstr "Sources hybride : "
+
+#: src/dash_selectors.py
+msgid "none"
+msgstr "aucune"
+
+#: src/dash_selectors.py
+msgid "Overview record: "
+msgstr "Enregistrement de synthèse : "
 
 #: src/magnetdb_app.py:112
 msgid "Dashboard MagnetDB - LNCMI monitoring"
@@ -842,3 +859,19 @@ msgstr "illisible / erreur de chargement"
 #: src/dash_selectors.py
 msgid "Colours:"
 msgstr "Couleurs :"
+
+#: src/pages/stats_viewer.py
+msgid "Signal Stats viewer"
+msgstr "Statistiques de signaux"
+
+#: src/pages/stats_viewer.py
+msgid "Signal Stats Viewer"
+msgstr "Visualiseur de statistiques de signaux"
+
+#: src/pages/stats_viewer.py
+msgid "2. Choose a Signal Stats File:"
+msgstr "2. Choisir un fichier de statistiques de signaux :"
+
+#: src/pages/stats_viewer.py
+msgid "Choose a Signal Stats file..."
+msgstr "Choisir un fichier de statistiques de signaux..."

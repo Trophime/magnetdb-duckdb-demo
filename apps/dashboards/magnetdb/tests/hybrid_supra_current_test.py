@@ -63,6 +63,81 @@ def test_get_hybrid_khz_source_returns_none_when_unlinked(supra_db):
     assert db.get_hybrid_khz_source("M8", "no-such-file.txt", db_path=supra_db) is None
 
 
+@pytest.fixture
+def hybrid_sources_db(tmp_path):
+    """overview_records with the four hybrid source lists (one row with NULLs)."""
+    db_path = tmp_path / "hybrid_sources.duckdb"
+    con = duckdb.connect(str(db_path))
+    con.execute("""
+        CREATE TABLE overview_records (
+            filename VARCHAR, housing VARCHAR, sources_pupitre VARCHAR[],
+            sources_hybrid_kHz VARCHAR[], sources_hybrid_rms VARCHAR[],
+            sources_hybrid_trigger VARCHAR[], sources_hybrid_vprocess VARCHAR[]
+        )
+    """)
+    con.execute("""
+        INSERT INTO overview_records VALUES
+        ('M8_Overview_260415-1348', 'M8', ['a.txt', 'b.txt'],
+         ['k1.bin', 'k2.bin'], ['r1.rms'], [], ['v1.vprocess']),
+        ('M8_Overview_261113-0813', 'M8', ['c.txt'], NULL, NULL, NULL, NULL)
+    """)
+    con.close()
+    return str(db_path)
+
+
+def test_get_hybrid_sources_for_pupitre_returns_the_four_lists(hybrid_sources_db):
+    sources = db.get_hybrid_sources_for_pupitre("M8", "b.txt", db_path=hybrid_sources_db)
+    assert sources == {
+        "kHz": ["k1.bin", "k2.bin"],
+        "RMS": ["r1.rms"],
+        "trigger": [],
+        "vprocess": ["v1.vprocess"],
+    }
+
+
+def test_get_hybrid_sources_for_pupitre_null_lists_are_empty(hybrid_sources_db):
+    sources = db.get_hybrid_sources_for_pupitre("M8", "c.txt", db_path=hybrid_sources_db)
+    assert sources == {"kHz": [], "RMS": [], "trigger": [], "vprocess": []}
+
+
+def test_get_hybrid_sources_for_pupitre_none_without_record(hybrid_sources_db):
+    assert db.get_hybrid_sources_for_pupitre("M8", "z.txt", db_path=hybrid_sources_db) is None
+
+
+@pytest.fixture
+def signal_stats_db(tmp_path):
+    """overview_records listing pigbrother Stats files (one merged row)."""
+    db_path = tmp_path / "signal_stats.duckdb"
+    con = duckdb.connect(str(db_path))
+    con.execute("""
+        CREATE TABLE overview_records (
+            filename VARCHAR, assembly_name VARCHAR, t0 TIMESTAMP,
+            sources_signal_stats VARCHAR[], merged_into VARCHAR
+        )
+    """)
+    con.execute("""
+        INSERT INTO overview_records VALUES
+        ('rec_b', 'M8_A1', '2026-11-13 12:00', ['s1.tdms', 's2.tdms'], NULL),
+        ('rec_a', 'M8_A1', '2026-11-13 08:00', ['s1.tdms'], NULL),
+        ('rec_merged', 'M8_A1', '2026-11-13 09:00', ['s1.tdms'], 'rec_a'),
+        ('rec_other', 'M9_A1', '2026-11-13 08:00', ['s1.tdms'], NULL)
+    """)
+    con.close()
+    return str(db_path)
+
+
+def test_get_overview_records_for_signal_stats(signal_stats_db):
+    assert db.get_overview_records_for_signal_stats(
+        "M8_A1", "s1.tdms", db_path=signal_stats_db
+    ) == ["rec_a", "rec_b"]
+    assert db.get_overview_records_for_signal_stats(
+        "M8_A1", "s2.tdms", db_path=signal_stats_db
+    ) == ["rec_b"]
+    assert db.get_overview_records_for_signal_stats(
+        "M8_A1", "none.tdms", db_path=signal_stats_db
+    ) == []
+
+
 class _FakeHybridData:
     pass
 
@@ -160,15 +235,27 @@ def test_load_hybrid_supra_current_matches_pupitre_grid_via_merge_asof(monkeypat
     )
     pupitre_df = pd.DataFrame({"t": [0, 0, 1, 10], "timestamp": pupitre_timestamps})
 
-    aligned = pd.merge_asof(
-        pupitre_df[["t", "timestamp"]],
-        hourly.rename(columns={"I_BOB": "hybrid:I_BOB"}),
-        on="timestamp",
-        direction="nearest",
-        tolerance=pd.Timedelta("0.5s"),
-    )
+    aligned = db.align_hybrid_to_pupitre(pupitre_df, hourly)
 
     assert len(aligned) == len(pupitre_df)
     assert list(aligned["timestamp"]) == list(pupitre_df["timestamp"])
     assert aligned["hybrid:I_BOB"].iloc[:3].tolist() == [42.0, 42.0, 42.0]
     assert pd.isna(aligned["hybrid:I_BOB"].iloc[3])
+
+
+def test_align_hybrid_to_pupitre_accepts_microsecond_pupitre_timestamps():
+    """Pupitre timestamps can be datetime64[us] while Hybrid ones are
+    datetime64[ns]; the alignment must not raise a MergeError."""
+    pupitre_df = pd.DataFrame({
+        "t": [0, 1],
+        "timestamp": pd.to_datetime(["2026-11-13 07:12:02", "2026-11-13 07:12:03"]).astype("datetime64[us]"),
+    })
+    hourly = pd.DataFrame({
+        "timestamp": pd.to_datetime(["2026-11-13 07:12:02", "2026-11-13 07:12:03"]).astype("datetime64[ns]"),
+        "I_BOB": [7180.0, 7181.0],
+    })
+
+    aligned = db.align_hybrid_to_pupitre(pupitre_df, hourly)
+
+    assert aligned["timestamp"].dtype == pupitre_df["timestamp"].dtype
+    assert aligned["hybrid:I_BOB"].tolist() == [7180.0, 7181.0]

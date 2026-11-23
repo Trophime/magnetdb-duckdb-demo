@@ -9,23 +9,24 @@ from functools import wraps
 from pathlib import Path
 
 import duckdb
-import magnetdb_plot as plot
 import numpy as np
 import pandas as pd
 import pint
 import scipy.signal as sg
 from natsort import natsorted
+from python_magnetrun.data_dirs import HYBRID_DATA_DIR
 from python_magnetrun.field_defs import (
     load_defs,
     match_channels_across_formats,
     resolve_defs_file,
 )
-from python_magnetrun.data_dirs import HYBRID_DATA_DIR
 from python_magnetrun.housing_config import get_housing_config
 from python_magnetrun.hybrid.hybrid_run import HybridRun
 from python_magnetrun.magnetdata_base import DataType
 from python_magnetrun.MagnetRun import load_mrun
 from python_magnetrun.utils.timestamps import parse_txt_filename
+
+import magnetdb_plot as plot
 
 try:
     from zoneinfo import ZoneInfo
@@ -83,6 +84,9 @@ def to_display_tz(value):
     return pd.Timestamp(value).tz_localize(UTC_TZ).tz_convert(DISPLAY_TZ).tz_localize(None)
 
 
+_DB_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
 def get_available_databases(db_dir=None):
     """List the DuckDB database files selectable in the database dropdown.
 
@@ -95,13 +99,19 @@ def get_available_databases(db_dir=None):
     -------
     list of dict
         Each item has ``label`` (filename) and ``value`` (absolute path),
-        suitable for a Dash ``dcc.Dropdown`` ``options`` argument.
+        suitable for a Dash ``dcc.Dropdown`` ``options`` argument. Files whose
+        name holds a ``YYYY-MM-DD`` date come first, newest first (same date:
+        by name, so ``magnetdb-2026-11-10.duckdb`` before
+        ``magnetdb-2026-11-10.mode17.duckdb``); undated files follow by name.
     """
     directory = db_dir or DB_DIR
     if not os.path.isdir(directory):
         return []
     paths = sorted(glob.glob(os.path.join(directory, "*.duckdb")))
-    return [{"label": os.path.basename(p), "value": p} for p in paths]
+    dated = [p for p in paths if _DB_DATE_RE.search(os.path.basename(p))]
+    dated.sort(key=lambda p: _DB_DATE_RE.search(os.path.basename(p)).group(0), reverse=True)
+    undated = [p for p in paths if p not in dated]
+    return [{"label": os.path.basename(p), "value": p} for p in dated + undated]
 
 
 def get_all_tables(db_path=None):
@@ -606,6 +616,37 @@ def get_stats_files_for_assembly(assembly_name, db_path=None):
         return conn.execute(query, [assembly_name]).df()["stats"].tolist()
 
 
+def get_overview_records_for_signal_stats(assembly_name, stats_filename, db_path=None):
+    """List the overview records of an assembly that list a pigbrother Stats file.
+
+    Parameters
+    ----------
+    assembly_name : str
+        ``assemblies.name`` the records belong to.
+    stats_filename : str
+        Stats filename to look up in ``overview_records.sources_signal_stats``.
+    db_path : str or :class:`~pathlib.Path`, optional
+        Path to the DuckDB database. Defaults to `DB_PATH`.
+
+    Returns
+    -------
+    list of str
+        ``overview_records.filename`` of the matching records not merged into
+        another one (same filter as :func:`get_stats_files_for_assembly`),
+        oldest ``t0`` first; empty if none.
+    """
+    with duckdb.connect(db_path or DB_PATH, read_only=True) as conn:
+        query = """
+            SELECT filename
+            FROM overview_records
+            WHERE assembly_name = ? AND merged_into IS NULL
+              AND list_contains(sources_signal_stats, ?)
+            ORDER BY t0, filename
+        """
+        rows = conn.execute(query, [assembly_name, stats_filename]).fetchall()
+    return [r[0] for r in rows]
+
+
 def get_assembly_history_for_magnet(magnet_name, db_path=None):
     """Return every assembly a magnet has been linked to, ordered by commissioning date.
 
@@ -869,13 +910,16 @@ def get_overview_record_sources(filename, db_path=None):
     dict or None
         Keys ``housing``, ``assembly_name``, ``sources_overview``,
         ``sources_archive``, ``sources_pupitre``, ``sources_default``,
-        ``sources_spike``, ``t0``, ``duration``. ``None`` if *filename* has
-        no matching row.
+        ``sources_spike``, ``sources_hybrid_kHz``, ``sources_hybrid_rms``,
+        ``sources_hybrid_trigger``, ``sources_hybrid_vprocess``, ``t0``,
+        ``duration``. ``None`` if *filename* has no matching row.
     """
     with duckdb.connect(db_path or DB_PATH, read_only=True) as conn:
         query = """
             SELECT housing, assembly_name, sources_overview, sources_archive,
-                   sources_pupitre, sources_default, sources_spike, t0, duration
+                   sources_pupitre, sources_default, sources_spike,
+                   sources_hybrid_kHz, sources_hybrid_rms,
+                   sources_hybrid_trigger, sources_hybrid_vprocess, t0, duration
             FROM overview_records
             WHERE filename = ?
         """
@@ -1073,7 +1117,7 @@ def merge_supervision_group_entries(group_entries: dict) -> dict:
 
     Merges into a same-named native group's entry list when one already
     exists (e.g. ``"Refroidissement"``), or adds a fresh group otherwise
-    (``"Water_Resistivity"``/``"Nitrogen_Level"`` never have a native
+    (``"Water_Resistivity"``/``"Loop_Pressurisation"`` never have a native
     counterpart in either format).
 
     Parameters
@@ -1162,6 +1206,10 @@ _POWER_KEY_BY_TYPE = {
     DataType.TDMS: "Puissances/Puissance_Alims",
 }
 
+# Magnet power of pupitre runs only (an energy cross-check against the
+# Overview "Puissance_Alims"): pass as get_energy_stats(power_keys=...).
+PMAGNET_POWER_KEYS = {DataType.PUPITRE: "Pmagnet"}
+
 _J_TO_MWH = 3.6e9  # J -> MWh
 
 
@@ -1226,7 +1274,7 @@ def filter_by_x_range(df, x_col, x_range):
     return df[(df[x_col] >= lo) & (df[x_col] <= hi)]
 
 
-def get_field_column_stats(mruns, x_range=None, x_col="timestamp"):
+def get_field_column_stats(mruns, x_range=None, x_col="timestamp", candidates=_FIELD_COLUMN_CANDIDATES):
     """Aggregate min/mean/max/std of the magnetic-field column across MagnetRun objects.
 
     Looks for whichever of ``"Field"`` (pupitre) or ``"Champ_magn"``
@@ -1247,12 +1295,15 @@ def get_field_column_stats(mruns, x_range=None, x_col="timestamp"):
         (e.g. a graph's current zoom); ``None`` uses each run's full data.
     x_col : str, optional
         ``"timestamp"`` or ``"t"`` — which column *x_range* is expressed in.
+    candidates : tuple of str, optional
+        Column names to look for, bare or as a ``"Group/Channel"`` suffix
+        (default ``("Field", "Champ_magn")``; e.g. ``("SupraField",)``).
 
     Returns
     -------
     dict or None
-        Keys ``column`` (``"Field"`` or ``"Champ_magn"``, whichever was
-        found first), ``unit`` (str, ``"tesla"`` when resolvable, else
+        Keys ``column`` (the first of *candidates* found, e.g. ``"Field"`` or
+        ``"Champ_magn"``), ``unit`` (str, ``"tesla"`` when resolvable, else
         ``None``), ``min``, ``mean``, ``max``, ``std`` [tesla], ``values``
         (:class:`~numpy.ndarray`, the combined tesla values feeding the
         stats — for building a histogram). ``None`` if none of *mruns* has
@@ -1266,7 +1317,7 @@ def get_field_column_stats(mruns, x_range=None, x_col="timestamp"):
         key = next(
             (
                 k for k in keys
-                if k in _FIELD_COLUMN_CANDIDATES or k.split("/")[-1] in _FIELD_COLUMN_CANDIDATES
+                if k in candidates or k.split("/")[-1] in candidates
             ),
             None,
         )
@@ -1305,7 +1356,39 @@ def get_field_column_stats(mruns, x_range=None, x_col="timestamp"):
     }
 
 
-def get_energy_stats(mruns, x_range=None, x_col="timestamp"):
+def get_pupitre_field_stats(
+    mruns, x_range=None, x_col="timestamp", columns=("SupraField", "TotalField")
+):
+    """Min/mean/max/std of extra field columns, read from the pupitre runs only.
+
+    Parameters
+    ----------
+    mruns : list of :class:`~python_magnetrun.MagnetRun.MagnetRun`
+        Loaded MagnetRun objects; only those of pupitre format are used.
+    x_range : list, optional
+        ``[start, end]`` in *x_col* units to restrict the aggregation to;
+        ``None`` uses each run's full data.
+    x_col : str, optional
+        ``"timestamp"`` or ``"t"`` — which column *x_range* is expressed in.
+    columns : tuple of str, optional
+        Pupitre columns to summarize, in order (e.g. ``"SupraField"`` [T],
+        ``"TotalField"`` [T] of the M8 Hybrid).
+
+    Returns
+    -------
+    list of dict
+        One :func:`get_field_column_stats` result per column of *columns*
+        found in the pupitre runs, in *columns* order; empty if none.
+    """
+    pupitre = [m for m in mruns if m.MagnetData.Type == DataType.PUPITRE]
+    stats = (
+        get_field_column_stats(pupitre, x_range=x_range, x_col=x_col, candidates=(column,))
+        for column in columns
+    )
+    return [s for s in stats if s is not None]
+
+
+def get_energy_stats(mruns, x_range=None, x_col="timestamp", power_keys=None):
     """Time-integrate each MagnetRun's total-power channel and sum the result.
 
     Uses ``"Ptot"`` [MW] for pupitre-format runs and
@@ -1325,6 +1408,11 @@ def get_energy_stats(mruns, x_range=None, x_col="timestamp"):
         (e.g. a graph's current zoom); ``None`` integrates each run's full data.
     x_col : str, optional
         ``"timestamp"`` or ``"t"`` — which column *x_range* is expressed in.
+    power_keys : dict, optional
+        Power channel to integrate by :class:`~python_magnetrun.magnetdata_base.DataType`
+        (default :data:`_POWER_KEY_BY_TYPE`; e.g. :data:`PMAGNET_POWER_KEYS`
+        for the pupitre ``"Pmagnet"`` [MW]). Runs of a type without an entry
+        are skipped.
 
     Returns
     -------
@@ -1336,7 +1424,7 @@ def get_energy_stats(mruns, x_range=None, x_col="timestamp"):
     total_j = 0.0
     n_included = 0
     for mrun in mruns:
-        key = _POWER_KEY_BY_TYPE.get(mrun.MagnetData.Type)
+        key = (power_keys or _POWER_KEY_BY_TYPE).get(mrun.MagnetData.Type)
         if key is None or key not in mrun.MagnetData.getKeys():
             continue
         column = key.split("/")[-1]
@@ -1439,7 +1527,7 @@ def load_json_config(filepath):
     """Load a JSON configuration file and return its content as a dictionary."""
     if os.path.exists(filepath):
         try:
-            with open(filepath, "r", encoding="utf-8") as f:
+            with open(filepath, encoding="utf-8") as f:
                 return json.load(f)
         except Exception as e:
             print(f"Error loading JSON config {filepath}: {e}")
@@ -1465,7 +1553,7 @@ def _load_group_order() -> list[str]:
     for candidate in (_USER_GROUP_ORDER_PATH, _BUNDLED_GROUP_ORDER_PATH):
         if candidate.exists():
             try:
-                with open(candidate, "r", encoding="utf-8") as f:
+                with open(candidate, encoding="utf-8") as f:
                     return json.load(f)
             except Exception as e:
                 print(f"Error loading group order {candidate}: {e}")
@@ -1838,14 +1926,14 @@ def get_lag(df_pupitre, df_pb, column_current_pupitre='Idcct1', column_current_p
     y_pb = df_pb[column_current_pigbrother].values
 
     # 2. Identify the TRUE overlap zone (INTERSECTION, not union)
-    t_min = max(t_pupitre.min(), t_pb.min())  
-    t_max = min(t_pupitre.max(), t_pb.max())  
+    t_min = max(t_pupitre.min(), t_pb.min())
+    t_max = min(t_pupitre.max(), t_pb.max())
 
     if t_max - t_min < 10.0:
         return 0.0
 
     # 3. Create a common time vector with a fixed step (dt) for interpolation
-    dt = 0.05  
+    dt = 0.05
     t_commun = np.arange(t_min, t_max, dt)
 
     # 4. Linear interpolation of both signals onto the common time vector
@@ -1860,7 +1948,7 @@ def get_lag(df_pupitre, df_pb, column_current_pupitre='Idcct1', column_current_p
     dy_pupitre = np.gradient(y_pup_norm)
     dy_pb = np.gradient(y_pb_norm)
 
-    # 7. Correlation using FFT 
+    # 7. Correlation using FFT
     correlation = sg.correlate(dy_pupitre, dy_pb, mode='full', method='fft')
     lags = sg.correlation_lags(len(dy_pupitre), len(dy_pb), mode='full')
 
@@ -2464,6 +2552,47 @@ def get_hybrid_khz_source(housing, pupitre_filename, db_path=None):
     return result[0] if result else None
 
 
+# Labels of the Hybrid source lists returned by get_hybrid_sources_for_pupitre
+_HYBRID_SOURCE_LABELS = ("kHz", "RMS", "trigger", "vprocess")
+
+
+def get_hybrid_sources_for_pupitre(housing, pupitre_filename, db_path=None):
+    """Return the Hybrid source lists of the overview record holding a Pupitre file.
+
+    Parameters
+    ----------
+    housing : str
+        Housing name (e.g. ``"M8"``).
+    pupitre_filename : str
+        Pupitre filename to look up in ``overview_records.sources_pupitre``.
+    db_path : str or :class:`~pathlib.Path`, optional
+        Path to the DuckDB database. Defaults to `DB_PATH`.
+
+    Returns
+    -------
+    dict of str to list of str or None
+        Filenames by kind label (``"kHz"``, ``"RMS"``, ``"trigger"``,
+        ``"vprocess"``, in that order; a NULL list gives ``[]``), as expected
+        by :func:`dash_selectors.file_stats_banner`; these are the record's
+        lists, which may span several Pupitre files. ``None`` if no overview
+        record lists *pupitre_filename*.
+    """
+    with duckdb.connect(db_path or DB_PATH, read_only=True) as conn:
+        query = """
+            SELECT sources_hybrid_kHz, sources_hybrid_rms,
+                   sources_hybrid_trigger, sources_hybrid_vprocess
+            FROM overview_records
+            WHERE housing = ? AND list_contains(sources_pupitre, ?)
+        """
+        result = conn.execute(query, [housing, pupitre_filename]).fetchone()
+    if result is None:
+        return None
+    return {
+        label: list(value) if value is not None else []
+        for label, value in zip(_HYBRID_SOURCE_LABELS, result, strict=True)
+    }
+
+
 @functools.lru_cache(maxsize=32)
 def load_hybrid_supra_current(hybrid_source, housing, assembly_name, start, end):
     """Load the Hybrid supra current (I_BOB), downsampled to 1 Hz.
@@ -2515,6 +2644,36 @@ def load_hybrid_supra_current(hybrid_source, housing, assembly_name, start, end)
     series = pd.Series(data, index=pd.DatetimeIndex(timestamps)).sort_index()
     downsampled = series.resample("1s").mean().rename("I_BOB").reset_index()
     return downsampled.rename(columns={downsampled.columns[0]: "timestamp"})
+
+
+def align_hybrid_to_pupitre(pupitre_df, hybrid_df):
+    """Match Hybrid I_BOB samples onto a Pupitre file's own timestamps.
+
+    Parameters
+    ----------
+    pupitre_df : :class:`~pandas.DataFrame`
+        Pupitre data with columns ``t`` and ``timestamp`` (naive UTC).
+    hybrid_df : :class:`~pandas.DataFrame`
+        Output of :func:`load_hybrid_supra_current`: columns ``timestamp``
+        (naive UTC) and ``I_BOB`` [A].
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        One row per Pupitre row, with columns ``t``, ``timestamp`` and
+        ``hybrid:I_BOB`` [A] (nearest Hybrid sample within 0.5 s, NaN otherwise).
+    """
+    # merge_asof refuses keys of different resolutions (e.g. Pupitre [us] vs Hybrid [ns]).
+    hybrid = hybrid_df.rename(columns={"I_BOB": "hybrid:I_BOB"}).astype(
+        {"timestamp": pupitre_df["timestamp"].dtype}
+    )
+    return pd.merge_asof(
+        pupitre_df[["t", "timestamp"]],
+        hybrid,
+        on="timestamp",
+        direction="nearest",
+        tolerance=pd.Timedelta("0.5s"),
+    )
 
 
 def get_research_areas(db_path=None):

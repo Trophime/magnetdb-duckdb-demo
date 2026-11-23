@@ -1,15 +1,16 @@
 import dash
-import dash_selectors as selectors
-import i18n
-import magnetdb_analysis as db
-import magnetdb_plot as plot
 import pandas as pd
-import style_editor
 from dash import ALL, Input, Output, Patch, State, ctx, dcc, html
 from dash.exceptions import PreventUpdate
 from plotly import graph_objects as go
 from python_magnetrun.utils.timestamps import parse_filename_timestamp
 from python_magnetrun.utils.timezone import local_to_utc_naive, utc_naive_to_local
+
+import dash_selectors as selectors
+import i18n
+import magnetdb_analysis as db
+import magnetdb_plot as plot
+import style_editor
 
 dash.register_page(
     __name__,
@@ -17,6 +18,14 @@ dash.register_page(
     name="Overview records",
     order=7,
     title=lambda: i18n._("Overview records"),
+)
+
+# (label, overview_records column) of the Hybrid source lists, in banner order
+_HYBRID_SOURCE_KINDS = (
+    ("kHz", "sources_hybrid_kHz"),
+    ("RMS", "sources_hybrid_rms"),
+    ("trigger", "sources_hybrid_trigger"),
+    ("vprocess", "sources_hybrid_vprocess"),
 )
 
 
@@ -432,7 +441,10 @@ def update_file_stats(
 
     include_archive = bool(include_archive_value)
     housing, regular_files, _event_files = _record_sources(selected_record, selected_db, include_archive)
-    mruns = [m for m in (db.load_mrun_object(f, housing) for f in regular_files) if m is not None]
+    loaded = {f: db.load_mrun_object(f, housing) for f in regular_files}
+    mruns = [m for m in loaded.values() if m is not None]
+    pupitre_mruns = [loaded[f] for f in info["sources_pupitre"] if loaded.get(f) is not None]
+    overview_mruns = [loaded[f] for f in info["sources_overview"] if loaded.get(f) is not None]
 
     # Same zoom-range extraction as update_graphs: any currently zoomed/panned
     # graph narrows the summary to that time window; switching record/database/
@@ -476,11 +488,34 @@ def update_file_stats(
     field_stats = (
         db.get_field_column_stats(mruns, x_range=analysis_range, x_col=x_mode) if mruns else None
     )
-    energy_stats = (
-        db.get_energy_stats(mruns, x_range=analysis_range, x_col=x_mode) if mruns else None
+    # Energy from the pupitre sources only: the Overview file covers the same
+    # run, so summing both would count it twice. The check compares the
+    # pupitre Pmagnet energy with the Overview Puissance_Alims one.
+    energy_stats = db.get_energy_stats(pupitre_mruns, x_range=analysis_range, x_col=x_mode)
+    pmagnet = db.get_energy_stats(
+        pupitre_mruns, x_range=analysis_range, x_col=x_mode, power_keys=db.PMAGNET_POWER_KEYS
     )
+    alims = db.get_energy_stats(overview_mruns, x_range=analysis_range, x_col=x_mode)
+    energy_check = (
+        {"pupitre_mwh": pmagnet["energy_mwh"], "overview_mwh": alims["energy_mwh"]}
+        if pmagnet and alims
+        else None
+    )
+    # SupraField / TotalField from the pupitre sources (M8 Hybrid)
+    pupitre_field_stats = db.get_pupitre_field_stats(mruns, x_range=analysis_range, x_col=x_mode)
 
     pupitre_files = list(info["sources_pupitre"])
+
+    # Hybrid sources: shown when the record has any, or as "none" for an
+    # assembly with a supra magnet (a missing link to the Hybrid data).
+    hybrid_files = {
+        label: list(info[column]) if info[column] is not None else []
+        for label, column in _HYBRID_SOURCE_KINDS
+    }
+    if not any(hybrid_files.values()) and not db.assembly_has_supra(
+        info["assembly_name"], selected_db
+    ):
+        hybrid_files = None
 
     banner = selectors.file_stats_banner(
         duration,
@@ -489,6 +524,9 @@ def update_file_stats(
         assembly_name=info["assembly_name"],
         energy_stats=energy_stats,
         zoomed=x_range is not None,
+        hybrid_files=hybrid_files,
+        extra_field_stats=pupitre_field_stats,
+        energy_check=energy_check,
     )
     return banner, plot.field_histogram_figure(field_stats)
 
