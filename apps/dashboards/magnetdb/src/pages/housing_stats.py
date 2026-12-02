@@ -47,7 +47,7 @@ def commissioning_columns():
     ]
 
 
-def load_housing_summary(db_path=None, assembly_names=None):
+def load_housing_summary(db_path=None, assembly_names=None, year=None):
     """Aggregate total energy/field-on time and assembly counts per housing.
 
     Parameters
@@ -56,6 +56,11 @@ def load_housing_summary(db_path=None, assembly_names=None):
         Path to the DuckDB database. Defaults to :data:`db.DB_PATH`.
     assembly_names : collection of str, optional
         Restrict to these assemblies only. Defaults to all assemblies.
+        When *year* is given, only the assembly counts are restricted.
+    year : int, optional
+        Restrict energy and field-on time to experiments starting in this
+        year (same rule as :func:`load_housing_summary_by_month`), so the
+        totals equal the sum of the monthly values. Defaults to all years.
 
     Returns
     -------
@@ -82,22 +87,28 @@ def load_housing_summary(db_path=None, assembly_names=None):
             SUM(CASE WHEN status = 'in_operation' THEN 1 ELSE 0 END) AS "In operation"
         FROM assemblies
     """
-    params = []
-    if assembly_names is not None:
+    energy_params = []
+    counts_params = []
+    if year is not None:
+        energy_query += " WHERE regexp_extract(e.name, '^(\\d{4})', 1) = ?"
+        energy_params = [str(year)]
+    elif assembly_names is not None:
         energy_query += " WHERE a.name = ANY(?)"
+        energy_params = [list(assembly_names)]
+    if assembly_names is not None:
         counts_query += " WHERE name = ANY(?)"
-        params = [list(assembly_names)]
+        counts_params = [list(assembly_names)]
     energy_query += " GROUP BY a.housing"
     counts_query += " GROUP BY housing"
 
-    energy_df = con.execute(energy_query, params).fetchdf()
-    counts_df = con.execute(counts_query, params).fetchdf()
+    energy_df = con.execute(energy_query, energy_params).fetchdf()
+    counts_df = con.execute(counts_query, counts_params).fetchdf()
     con.close()
 
     return counts_df.merge(energy_df, on="Housing", how="left").fillna(0)
 
 
-def load_field_bin_stats_by_housing(db_path=None, assembly_names=None):
+def load_field_bin_stats_by_housing(db_path=None, assembly_names=None, year=None):
     """Aggregate per-housing magnetic-field-bin time distribution.
 
     Parameters
@@ -106,6 +117,11 @@ def load_field_bin_stats_by_housing(db_path=None, assembly_names=None):
         Path to the DuckDB database. Defaults to :data:`db.DB_PATH`.
     assembly_names : collection of str, optional
         Restrict to these assemblies only. Defaults to all assemblies.
+        Ignored when *year* is given.
+    year : int, optional
+        Restrict to experiments starting in this year (same rule as
+        :func:`load_field_bin_stats_by_housing_month`), so the totals equal
+        the sum of the monthly values. Defaults to all years.
 
     Returns
     -------
@@ -145,7 +161,10 @@ def load_field_bin_stats_by_housing(db_path=None, assembly_names=None):
         WHERE s.channel = 'Field' AND s.field_bin_low > 0
     """
     params = []
-    if assembly_names is not None:
+    if year is not None:
+        query += " AND regexp_extract(e.name, '^(\\d{4})', 1) = ?"
+        params.append(str(year))
+    elif assembly_names is not None:
         query += " AND a.name = ANY(?)"
         params.append(list(assembly_names))
     query += " GROUP BY a.housing, s.field_bin_low, s.field_bin_high ORDER BY a.housing, s.field_bin_low"
@@ -671,7 +690,9 @@ def update_housing_stats(selected_db, selected_year):
     year_options = selectors.year_options(db.assemblies_year_range(assemblies_meta))
 
     section_summary_df = (
-        load_housing_summary(selected_db, assembly_names=assemblies_in_year)
+        load_housing_summary(
+            selected_db, assembly_names=assemblies_in_year, year=year_filter
+        )
         if assemblies_in_year is not None
         else summary_df
     )
@@ -709,7 +730,7 @@ def update_housing_stats(selected_db, selected_year):
     )
 
     field_bin_df = load_field_bin_stats_by_housing(
-        selected_db, assembly_names=assemblies_in_year
+        selected_db, assembly_names=assemblies_in_year, year=year_filter
     )
     if field_bin_df.empty:
         fig_field_bins = go.Figure()

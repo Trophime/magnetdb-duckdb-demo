@@ -2,7 +2,7 @@ import dash
 import duckdb
 import pandas as pd
 import plotly.express as px
-from dash import Input, Output, html
+from dash import Input, Output, State, html
 from dash.dash_table import DataTable
 from plotly import graph_objects as go
 
@@ -724,6 +724,7 @@ def update_assembly_stats(
         plot_df = plot_df[plot_df["Housing"] == selected_housing]
     if assemblies_in_year is not None:
         plot_df = plot_df[plot_df["Assembly"].isin(assemblies_in_year)]
+        plot_df = plot_df[plot_df["Experiment"].dt.year == int(selected_year)]
     if assemblies_with_status is not None:
         plot_df = plot_df[plot_df["Assembly"].isin(assemblies_with_status)]
     if selected_assembly != selectors.ALL:
@@ -741,6 +742,9 @@ def update_assembly_stats(
     if assemblies_in_year is not None:
         overview_plot_df = overview_plot_df[
             overview_plot_df["Assembly"].isin(assemblies_in_year)
+        ]
+        overview_plot_df = overview_plot_df[
+            db.to_display_tz(overview_plot_df["t0"]).dt.year == int(selected_year)
         ]
     if assemblies_with_status is not None:
         overview_plot_df = overview_plot_df[
@@ -796,6 +800,71 @@ def update_assembly_stats(
         missing_banner,
         overview_records_section,
         magnets_section,
+    )
+
+
+@dash.callback(
+    Output("assembly-stats-table-date-filter", "min_date_allowed"),
+    Output("assembly-stats-table-date-filter", "max_date_allowed"),
+    Output("assembly-stats-table-date-filter", "initial_visible_month"),
+    Output("assembly-stats-table-date-filter", "start_date"),
+    Output("assembly-stats-table-date-filter", "end_date"),
+    Output("assembly-stats-overview-date-filter", "min_date_allowed"),
+    Output("assembly-stats-overview-date-filter", "max_date_allowed"),
+    Output("assembly-stats-overview-date-filter", "initial_visible_month"),
+    Output("assembly-stats-overview-date-filter", "start_date"),
+    Output("assembly-stats-overview-date-filter", "end_date"),
+    Input("assembly-stats-year-filter", "value"),
+    State("assembly-stats-table-date-filter", "start_date"),
+    State("assembly-stats-table-date-filter", "end_date"),
+    State("assembly-stats-overview-date-filter", "start_date"),
+    State("assembly-stats-overview-date-filter", "end_date"),
+)
+def limit_date_pickers_to_year(
+    selected_year, table_start, table_end, overview_start, overview_end
+):
+    """Limit both table date pickers to the selected year.
+
+    Parameters
+    ----------
+    selected_year : str or None
+        Value of the Year filter; :data:`dash_selectors.ALL` or ``None``
+        means no limit.
+    table_start, table_end : str or None
+        Current Experiments-table picker bounds (``"YYYY-MM-DD"``).
+    overview_start, overview_end : str or None
+        Current Overview-records picker bounds (``"YYYY-MM-DD"``).
+
+    Returns
+    -------
+    tuple
+        For the Experiments-table picker then the Overview-records picker:
+        ``min_date_allowed``, ``max_date_allowed``, ``initial_visible_month``,
+        ``start_date``, ``end_date``. With a year selected, selectable dates
+        are that year's 1 January to 31 December, the calendar opens on
+        January, and a picked date outside that year is cleared (in-year
+        dates are left unchanged). With no year, all limits are removed.
+    """
+    if not selected_year or selected_year == selectors.ALL:
+        no_limit = (None, None, None, dash.no_update, dash.no_update)
+        return no_limit * 2
+
+    first, last = f"{selected_year}-01-01", f"{selected_year}-12-31"
+
+    def _keep_if_in_year(date):
+        return dash.no_update if not date or first <= date[:10] <= last else None
+
+    return (
+        first,
+        last,
+        first,
+        _keep_if_in_year(table_start),
+        _keep_if_in_year(table_end),
+        first,
+        last,
+        first,
+        _keep_if_in_year(overview_start),
+        _keep_if_in_year(overview_end),
     )
 
 
