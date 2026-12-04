@@ -913,9 +913,10 @@ def _reclaim_reused_parts(
     When *known_statuses* (magnet name → ``magnet_status.json`` entry) has a
     ``retired``/``dead`` entry for the old magnet dated on or before
     *new_magnet_name*'s assembly, that known status is applied (with its own
-    date, description and ``dead_parts``) instead of "Superseded", and the
-    open links close at that date. A dead holder's dead parts then fail the
-    caller's in-stock check: dead parts cannot be reused.
+    date, description, ``dead_parts`` and ``retired_parts``) instead of
+    "Superseded", and the open links close at that date. A dead holder's
+    dead parts, or a retired holder's retired parts, then fail the caller's
+    in-stock check: they cannot be reused.
     """
     retire_at = _fallback_decommission_at(_magnet_assembled_at(con, new_magnet_name))
 
@@ -946,6 +947,7 @@ def _reclaim_reused_parts(
                 changed_at=known_at, attachments=known.get("attachments"),
                 dead_parts=["ALL"] if dead_parts == "ALL" else dead_parts,
                 verbose=verbose,
+                retired_parts=known.get("retired_parts"),
             )
             status, close_at = known["status"], known_at
         else:
@@ -2045,6 +2047,7 @@ def update_magnet_status(
     attachments: list[dict] | None = None,
     dead_parts: list[str] | None = None,
     verbose: bool = True,
+    retired_parts: list[str] | None = None,
 ) -> None:
     """Set a magnet's lifecycle status, enforcing the dead-part invariant and
     cascading to its parts.
@@ -2074,15 +2077,23 @@ def update_magnet_status(
         printing a warning.
     verbose:
         Print status lines.
+    retired_parts:
+        Optional, only with ``status == "retired"``: parts of this magnet
+        that are retired with it (set to ``"retired"`` before the magnet's
+        own status, so the downward cascade leaves them alone) instead of
+        going back to ``in_stock`` for reuse, e.g. one coil of a two-coil
+        Bitter set withdrawn while the other goes on in a new set. Each name
+        must belong to this magnet.
 
     Raises
     ------
     ValueError
         If the magnet does not exist, *status* is invalid, ``dead_parts`` is
-        missing/empty for a ``"dead"`` call, a name in ``dead_parts`` doesn't
-        belong to this magnet, ``dead_parts`` is given for a non-``dead``
-        status, ``"ALL"`` is combined with explicit part names, or ``"ALL"``
-        is given but the magnet has no linked parts.
+        missing/empty for a ``"dead"`` call, a name in ``dead_parts`` or
+        ``retired_parts`` doesn't belong to this magnet, ``dead_parts`` is
+        given for a non-``dead`` status, ``retired_parts`` for a
+        non-``retired`` status, ``"ALL"`` is combined with explicit part
+        names, or ``"ALL"`` is given but the magnet has no linked parts.
     """
     try:
         old_status = con.execute("SELECT status FROM magnets WHERE name = ?", [name]).fetchone()
@@ -2090,6 +2101,7 @@ def update_magnet_status(
         _update_magnet_status(
             con, name, status, description=description, changed_at=changed_at,
             attachments=attachments, dead_parts=dead_parts, verbose=verbose,
+            retired_parts=retired_parts,
         )
         _log_operation(
             con, "update_status", "magnets", name,
@@ -2109,10 +2121,26 @@ def _update_magnet_status(
     attachments: list[dict] | None = None,
     dead_parts: list[str] | None = None,
     verbose: bool = True,
+    retired_parts: list[str] | None = None,
 ) -> None:
     if not exists(con, "magnets", name):
         raise ValueError(f"Magnet '{name}' not found.")
     _valid_lifecycle_status(status)
+
+    if retired_parts:
+        if status != LifecycleStatus.RETIRED.value:
+            raise ValueError("retired_parts is only valid with status='retired'.")
+        linked = {r[0] for r in con.execute(
+            "SELECT part_name FROM magnet_parts WHERE magnet_name = ?", [name]
+        ).fetchall()}
+        unknown = [p for p in retired_parts if p not in linked]
+        if unknown:
+            raise ValueError(f"Part(s) {unknown} do not belong to magnet '{name}'.")
+        for part_name in retired_parts:
+            update_part_status(
+                con, part_name, LifecycleStatus.RETIRED.value,
+                description=description, changed_at=changed_at, verbose=verbose,
+            )
 
     if status == LifecycleStatus.DEAD.value:
         if not dead_parts:

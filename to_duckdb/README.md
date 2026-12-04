@@ -102,7 +102,7 @@ Default DB: `magnetdb.duckdb` in the current directory.
 | `material add/view/update/delete` | Manage materials; `update` corrects properties from JSON | [loading.md](docs/loading.md), [below](#tracking-the-impact-of-updates) |
 | `part view/update/update-status` | View a part, refresh descriptive/geometry fields (including the material of a linked part) from JSON, or change lifecycle status | [loading.md](docs/loading.md), [below](#tracking-the-impact-of-updates) |
 | `magnet add/view/update/delete` | Manage magnets; `add` refuses an existing magnet whose parts differ | [loading.md](docs/loading.md) |
-| `magnet update-status/update-status-from-file` | Change a magnet's lifecycle status, or apply a JSON list of `{magnet, status, dead_parts, description, changed_at, attachments}` changes in file order (stops at the first rejected one) | [schema.md](docs/schema.md) |
+| `magnet update-status/update-status-from-file` | Change a magnet's lifecycle status, or apply a JSON list of `{magnet, status, dead_parts, retired_parts, description, changed_at, attachments}` changes in file order (stops at the first rejected one); `retired_parts` names parts retired with the magnet instead of going back to `in_stock` | [schema.md](docs/schema.md) |
 | `assembly add/view/update/delete` | Manage assemblies + experiment records; `add --status-file` applies known retirements/deaths when parts are reused | [loading.md](docs/loading.md), [schema.md](docs/schema.md) |
 | `assembly update-magnet` | Patch positional/temporal AssemblyMagnet fields | [loading.md](docs/loading.md) |
 | `housing view` | List housing configs | [loading.md](docs/loading.md#housing-configs) |

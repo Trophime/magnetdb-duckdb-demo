@@ -328,10 +328,15 @@ linking: a part's "Attached to magnet", and the "Superseded by" retirement
 `scripts/build_from_scratch.sh`) changes that reclaim: when the magnet holding
 the part has a known `retired`/`dead` entry in the file dated on or before the
 new magnet's `assembled_at`, it gets that entry (status, date, description,
-`dead_parts`) instead of "Superseded by", and its open assembly links close at
-that date. The parts of a dead magnet die with it, so reusing one is refused
-and the assembly file fails to load. `magnet update-status-from-file` later
-skips the entries already applied this way.
+`dead_parts`, `retired_parts`) instead of "Superseded by", and its open
+assembly links close at that date. The parts of a dead magnet die with it, so
+reusing one is refused and the assembly file fails to load. `retired_parts`
+(with `status: "retired"` only) names parts withdrawn with the magnet: they
+become `retired` instead of going back to `in_stock`, and cannot be reused
+either; the other parts are freed as usual (e.g. M9Bitters retired with its
+inner coil `M9Bi`, while the outer `M9Be` goes on in M9Bitters-newBi08).
+`magnet update-status-from-file` later skips the entries already applied this
+way.
 
 ---
 

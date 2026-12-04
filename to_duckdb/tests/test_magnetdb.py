@@ -598,8 +598,20 @@ def test_cli_magnet_update_status_from_file_dead_parts_list(tmp_path, monkeypatc
     assert _fetch_one(db, "SELECT status FROM parts WHERE name = 'H_JSON_01'")[0] == "dead"
 
 
+def test_cli_magnet_update_status_from_file_retired_parts(tmp_path, monkeypatch):
+    db = _db_with_magnet(tmp_path)
+    path = _status_file(tmp_path, [{"magnet": "MAG_JSON", "status": "retired", "retired_parts": ["H_JSON_01"]}])
+
+    _run(monkeypatch, "magnet", "update-status-from-file", str(path), "--db", str(db))
+
+    assert _magnet_status(db) == "retired"
+    assert _fetch_one(db, "SELECT status FROM parts WHERE name = 'H_JSON_01'")[0] == "retired"
+    assert _fetch_one(db, "SELECT status FROM parts WHERE name = 'R_JSON_01'")[0] != "retired"
+
+
 @pytest.mark.parametrize("content", [
     {"magnet": "MAG_JSON", "status": "in_stock"},                     # not a list
+    [{"magnet": "MAG_JSON", "status": "retired", "retired_parts": "H_JSON_01"}],  # not a list of names
     [{"magnet": "MAG_JSON", "status": "in_stock"}, {"status": "retired"}],   # no magnet
     [{"magnet": "MAG_JSON", "status": "in_stock"}, {"magnet": "MAG_JSON"}],  # no status
     [{"magnet": "MAG_JSON", "status": "dead", "dead_parts": "H_JSON_01"}],   # neither ALL nor a list

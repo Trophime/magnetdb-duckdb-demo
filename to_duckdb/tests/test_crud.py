@@ -655,6 +655,20 @@ def test_insert_magnet_parts_reuse_of_known_dead_magnet_part_raises(con):
     assert not any("Superseded" in e["description"] for e in _magnet_history(con, "OLD_MAG"))
 
 
+def test_insert_magnet_parts_reuse_of_known_retired_part_raises(con):
+    _old_magnet_in_open_assembly(con)
+    known = {"OLD_MAG": {"magnet": "OLD_MAG", "status": "retired", "retired_parts": ["HELIX_01"],
+                         "description": "Coil withdrawn.", "changed_at": "2019-12-01 07:00:00"}}
+
+    with pytest.raises(ValueError, match="'retired'"):
+        insert_magnet_parts(con, "NEW_MAG", [{"name": "HELIX_01", "type": "helix"}], verbose=False,
+                            known_statuses=known)
+
+    assert con.execute("SELECT status FROM magnets WHERE name = 'OLD_MAG'").fetchone()[0] == "retired"
+    assert con.execute("SELECT status FROM parts WHERE name = 'HELIX_01'").fetchone()[0] == "retired"
+    assert con.execute("SELECT COUNT(*) FROM magnet_parts WHERE magnet_name = 'NEW_MAG'").fetchone()[0] == 0
+
+
 def test_insert_magnet_parts_known_status_after_new_magnet_still_supersedes(con):
     _old_magnet_in_open_assembly(con)
     known = {"OLD_MAG": {"magnet": "OLD_MAG", "status": "retired", "changed_at": "2021-01-01 07:00:00"}}
@@ -1497,6 +1511,40 @@ def test_update_magnet_status_dead_succeeds_with_valid_dead_parts(con_populated)
 def test_update_magnet_status_dead_parts_rejected_with_non_dead_status(con_populated):
     with pytest.raises(ValueError, match="only valid with"):
         update_magnet_status(con_populated, "MAG_01", "in_stock", dead_parts=["HELIX_01"], verbose=False)
+
+
+def test_update_magnet_status_retired_parts_retires_named_part_only(con_populated):
+    update_magnet_status(con_populated, "MAG_01", "retired", retired_parts=["HELIX_01"],
+                         description="Too many spikes.", verbose=False)
+    assert con_populated.execute(
+        "SELECT status FROM magnets WHERE name = 'MAG_01'"
+    ).fetchone()[0] == "retired"
+    status, history = con_populated.execute(
+        "SELECT status, status_history FROM parts WHERE name = 'HELIX_01'"
+    ).fetchone()
+    assert status == "retired"
+    assert json.loads(history)[-1]["description"] == "Too many spikes."
+    # RING_01 wasn't named — the ordinary downward cascade still frees it for reuse
+    assert con_populated.execute(
+        "SELECT status FROM parts WHERE name = 'RING_01'"
+    ).fetchone()[0] == "in_stock"
+
+
+def test_update_magnet_status_retired_rejects_unknown_retired_part(con_populated):
+    with pytest.raises(ValueError, match="do not belong"):
+        update_magnet_status(con_populated, "MAG_01", "retired", retired_parts=["NOT_A_PART"], verbose=False)
+    assert con_populated.execute(
+        "SELECT status FROM magnets WHERE name = 'MAG_01'"
+    ).fetchone()[0] != "retired"
+
+
+@pytest.mark.parametrize("status", ["in_stock", "dead"])
+def test_update_magnet_status_retired_parts_rejected_with_non_retired_status(con_populated, status):
+    before = con_populated.execute("SELECT status FROM parts WHERE name = 'HELIX_01'").fetchone()[0]
+    with pytest.raises(ValueError, match="retired_parts is only valid"):
+        update_magnet_status(con_populated, "MAG_01", status, retired_parts=["HELIX_01"],
+                             dead_parts=["HELIX_01"] if status == "dead" else None, verbose=False)
+    assert con_populated.execute("SELECT status FROM parts WHERE name = 'HELIX_01'").fetchone()[0] == before
 
 
 def test_update_magnet_status_same_status_recall_logs_without_recascading(con_populated):

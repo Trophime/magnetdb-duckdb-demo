@@ -28,6 +28,7 @@ Unified CLI entry point for the student MagnetDB DuckDB.
     python magnetdb.py magnet update <json_file>        [--db ...] [--dry-run]
     python magnetdb.py magnet delete <name>             [--db ...]
     python magnetdb.py magnet update-status <name> --status STATUS [--dead-part PART ... | --dead-part ALL]
+                                            [--retired-part PART ...]
                                             [--db ...] [--description ...] [--changed-at ...] [--attachment KIND=PATH ...]
 
     python magnetdb.py assembly add <json_file> [--db ...] [--input-dir ...] [--magnet-dir ...] [--dry-run]
@@ -942,13 +943,14 @@ def cmd_magnet_update_status(args) -> None:
                 changed_at=args.changed_at,
                 attachments=attachments,
                 dead_parts=args.dead_part,
+                retired_parts=args.retired_part,
             )
         except ValueError as exc:
             print(f"Error: {exc}")
             sys.exit(1)
 
 
-_STATUS_CHANGE_KEYS = ("magnet", "status", "dead_parts", "description", "changed_at", "attachments")
+_STATUS_CHANGE_KEYS = ("magnet", "status", "dead_parts", "retired_parts", "description", "changed_at", "attachments")
 
 
 def _load_status_changes(json_path: Path) -> list[dict]:
@@ -980,6 +982,12 @@ def _load_status_changes(json_path: Path) -> list[dict]:
             print(f"Error: entry {i} ({change['magnet']}): 'dead_parts' must be \"ALL\" "
                   "or a list of part names.")
             sys.exit(1)
+        retired_parts = change.get("retired_parts")
+        if retired_parts is not None and not (
+            isinstance(retired_parts, list) and all(isinstance(p, str) for p in retired_parts)
+        ):
+            print(f"Error: entry {i} ({change['magnet']}): 'retired_parts' must be a list of part names.")
+            sys.exit(1)
     return changes
 
 
@@ -998,7 +1006,9 @@ def cmd_magnet_update_status_from_file(args) -> None:
     args : argparse.Namespace
         Parsed arguments: ``json_file``, a JSON array of objects with keys
         ``magnet`` and ``status`` (required), ``dead_parts`` (``"ALL"`` or a
-        list of part names), ``description``, ``changed_at`` and
+        list of part names), ``retired_parts`` (list of part names retired
+        with the magnet, ``status`` ``"retired"`` only), ``description``,
+        ``changed_at`` and
         ``attachments`` (list of ``{"kind": ..., "path": ...}``); and ``db``,
         the DuckDB file.
 
@@ -1035,6 +1045,7 @@ def cmd_magnet_update_status_from_file(args) -> None:
                     changed_at=change.get("changed_at"),
                     attachments=change.get("attachments"),
                     dead_parts=dead_parts,
+                    retired_parts=change.get("retired_parts"),
                 )
             except ValueError as exc:
                 print(f"Error: entry {i} ({change['magnet']}): {exc}")
@@ -2484,6 +2495,9 @@ def build_parser() -> argparse.ArgumentParser:
     m_upd_status.add_argument("--dead-part", action="append", dest="dead_part", metavar="PART",
                               help="Part name to mark dead (repeatable); required with --status dead. "
                                    "Use 'ALL' alone to mark every part linked to the magnet dead.")
+    m_upd_status.add_argument("--retired-part", action="append", dest="retired_part", metavar="PART",
+                              help="Part name retired with the magnet (repeatable; --status retired only) "
+                                   "instead of going back to in_stock.")
     m_upd_status.add_argument("--description", default=None,
                               help="Free-text note appended to status_history")
     m_upd_status.add_argument("--changed-at", dest="changed_at", default=None,
@@ -2498,7 +2512,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     m_upd_status_file.add_argument(
         "json_file",
-        help="JSON array of {magnet, status, dead_parts (\"ALL\" or list), "
+        help="JSON array of {magnet, status, dead_parts (\"ALL\" or list), retired_parts (list), "
              "description, changed_at, attachments} objects",
     )
     _db_arg(m_upd_status_file)
