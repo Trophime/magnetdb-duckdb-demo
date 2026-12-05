@@ -25,18 +25,14 @@ Usage
 
 import argparse
 import logging
-import re
 from pathlib import Path
 
-import duckdb
 import pandas as pd
 from python_magnetrun.MagnetRun import load_mrun
 from python_magnetrun.signature import Signature
 
-from magnetdb_duckdb.config import DEFAULT_DB  # noqa: E402
-from magnetdb_duckdb.populate import _RECORDS_BASE, _SRV_SUBDIR  # noqa: E402
-
-logging.disable(logging.WARNING)
+from magnetdb_duckdb.cli_helpers import add_db_argument, compress_regimes, open_db
+from magnetdb_duckdb.populate import _RECORDS_BASE, _SRV_SUBDIR
 
 
 def _quick_stats(path: Path) -> tuple[float, float] | None:
@@ -54,19 +50,11 @@ def _quick_stats(path: Path) -> tuple[float, float] | None:
         return None
 
 
-def _compress(regimes: str) -> str:
-    """Write repeated 2-letter units as (XY)n, then repeated 4-letter ones as (WXYZ)n."""
-    regimes = re.sub(r"(UP|DP|PU|PD)\1{2,}",
-                     lambda m: f"({m.group(1)}){len(m.group(0)) // 2}", regimes)
-    return re.sub(r"([UDP]{4})\1{2,}",
-                  lambda m: f"({m.group(1)}){len(m.group(0)) // 4}", regimes)
-
-
 def _signature(md, threshold: float) -> str:
     """Compacted, compressed Field signature of *md* at *threshold* [T per sample]."""
     sig = Signature.from_mdata(md, "Field", "t", threshold)
     sig.compact()
-    return _compress("".join(sig.regimes))
+    return compress_regimes("".join(sig.regimes))
 
 
 def main() -> None:
@@ -84,7 +72,7 @@ def main() -> None:
         the single-``P`` entries rerun at the fallback thresholds.
     """
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--db", default=DEFAULT_DB, help=f"DuckDB file (default: {DEFAULT_DB})")
+    add_db_argument(p)
     p.add_argument("--records-base", type=Path, default=_RECORDS_BASE,
                    help=f"Root of the records tree; pupitre files in <records-base>/{_SRV_SUBDIR}/<housing>")
     p.add_argument("--min-duration", type=float, default=120.0,
@@ -99,8 +87,9 @@ def main() -> None:
                    help="experiments tried per magnet (default: 300)")
     p.add_argument("--magnet", nargs="+", default=None, help="only these magnets")
     args = p.parse_args()
+    logging.disable(logging.WARNING)
 
-    con = duckdb.connect(args.db, read_only=True)
+    con = open_db(args.db)
     by_magnet: dict[str, list] = {}
     for magnet, mtype, housing, file in con.execute(
         """

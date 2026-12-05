@@ -36,16 +36,12 @@ import re
 import sys
 from pathlib import Path
 
-import duckdb
-from magnet_first_signatures import _compress
 from python_magnetrun.MagnetRun import load_mrun
 from python_magnetrun.signature import Signature
 from python_magnetrun.utils.narwhals_compat import to_pandas
 
-from magnetdb_duckdb.config import DEFAULT_DB  # noqa: E402
-from magnetdb_duckdb.populate import _RECORDS_BASE, _SRV_SUBDIR  # noqa: E402
-
-logging.disable(logging.WARNING)
+from magnetdb_duckdb.cli_helpers import add_db_argument, compress_regimes, open_db
+from magnetdb_duckdb.populate import _RECORDS_BASE, _SRV_SUBDIR
 
 STAIRCASE_PATTERN = r"P?(UP)+(DP)*DP?"
 
@@ -125,7 +121,7 @@ def main() -> None:
         printed to stdout.
     """
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--db", default=DEFAULT_DB, help=f"DuckDB file (default: {DEFAULT_DB})")
+    add_db_argument(p)
     p.add_argument("--records-base", type=Path, default=_RECORDS_BASE,
                    help=f"Root of the records tree; pupitre files in <records-base>/{_SRV_SUBDIR}/<housing>")
     p.add_argument("--pattern", default=None,
@@ -145,9 +141,10 @@ def main() -> None:
     p.add_argument("--to", dest="date_to", default=None, help="only experiments before this date")
     p.add_argument("--limit", type=int, default=None, help="at most this many candidates are loaded")
     args = p.parse_args()
+    logging.disable(logging.WARNING)
 
     pattern = re.compile(args.pattern) if args.pattern else None
-    con = duckdb.connect(args.db, read_only=True)
+    con = open_db(args.db)
     candidates = _candidates(con, args)
     con.close()
     print(f"{len(candidates)} candidate(s) after the SQL pre-filter\n")
@@ -175,7 +172,7 @@ def main() -> None:
             continue
         bmax_plat, dur = max(plats, key=lambda x: x[0])
         if args.bmin <= bmax_plat <= args.bmax and dur >= args.min_plateau:
-            rows.append((name, housing, assembly, _compress(regimes), bmax_plat, dur, len(plats)))
+            rows.append((name, housing, assembly, compress_regimes(regimes), bmax_plat, dur, len(plats)))
 
     print("| Experiment | Housing | Assembly | Signature | Max plateau B [T] | Duration [s] | Plateaux |")
     print("|---|---|---|---|---|---|---|")
