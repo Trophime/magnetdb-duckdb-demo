@@ -189,7 +189,14 @@ def test_main_pair_tubes_without_binding_exits_with_error(assembly_db, fake_pipe
 # Real magnettools (dev container only)
 # ---------------------------------------------------------------------------
 
-REAL_DB = Path(__file__).resolve().parents[1] / "test-magnetdb.duckdb"
+def _latest_db() -> Path | None:
+    """Newest ``to_duckdb/magnetdb-*.duckdb`` by modification time, or ``None``."""
+    dbs = sorted(Path(__file__).resolve().parents[1].glob("magnetdb-*.duckdb"),
+                 key=lambda p: p.stat().st_mtime)
+    return dbs[-1] if dbs else None
+
+
+REAL_DB = _latest_db()
 
 
 def _has_magnettools() -> bool:
@@ -200,7 +207,7 @@ def _has_magnettools() -> bool:
 
 
 @pytest.mark.skipif(not _has_magnettools(), reason="magnettools not installed")
-@pytest.mark.skipif(not REAL_DB.exists(), reason=f"{REAL_DB.name} not found")
+@pytest.mark.skipif(REAL_DB is None, reason="no magnetdb-*.duckdb in to_duckdb/")
 def test_export_real_assembly(tmp_path):
     inductances = importlib.import_module("magnettools.inductances")
     pair_tubes = hasattr(inductances, "pair_tube_inductances")
