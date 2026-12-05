@@ -17,11 +17,8 @@ Run from the repository root, e.g.::
 
 import argparse
 import sys
-from pathlib import Path
 
-import duckdb
-
-from magnetdb_duckdb.config import DEFAULT_DB  # noqa: E402
+from magnetdb_duckdb.cli_helpers import add_db_argument, open_db
 
 _HISTORY_SQL = """
     SELECT am.assembly_name, a.housing, a.status,
@@ -44,15 +41,10 @@ def main() -> None:
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--magnet", required=True, help="Magnet name, e.g. M10Bitters")
-    parser.add_argument("--db", default=DEFAULT_DB, help=f"DuckDB file (default: {DEFAULT_DB})")
+    add_db_argument(parser)
     args = parser.parse_args()
 
-    db_path = Path(args.db)
-    if not db_path.exists():
-        print(f"Error: '{db_path}' does not exist.")
-        sys.exit(1)
-
-    with duckdb.connect(str(db_path), read_only=True) as con:
+    with open_db(args.db) as con:
         if not con.execute("SELECT 1 FROM magnets WHERE name = ?", [args.magnet]).fetchone():
             print(f"Magnet '{args.magnet}' not found.")
             sys.exit(1)

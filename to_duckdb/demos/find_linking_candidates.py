@@ -38,14 +38,10 @@ import bisect
 import re
 from collections import defaultdict
 from datetime import datetime, timedelta
-from pathlib import Path
 
-import duckdb
+from magnetdb_duckdb.cli_helpers import add_db_argument, open_db
+from magnetdb_duckdb.crud import _EXP_FILE_TS
 
-_EXP_FILE_TS_SQL = (
-    r"TRY_STRPTIME(regexp_extract(file, '(\d{4}\.\d{2}\.\d{2} - \d{2}:\d{2}:\d{2})', 1), "
-    r"'%Y.%m.%d - %H:%M:%S')"
-)
 _OVERVIEW_FILENAME_TS_RE = re.compile(r"(\d{6}-\d{4})$")
 _OVERVIEW_FILENAME_TS_FMT = "%y%m%d-%H%M"
 
@@ -71,7 +67,7 @@ def build_experiments_index(con) -> dict[str, list[tuple[datetime, str, float]]]
     """
     rows = con.execute(
         f"SELECT file, split_part(assembly_name, '_', 1) AS housing, "
-        f"{_EXP_FILE_TS_SQL} AS ts, s.value AS duration "
+        f"{_EXP_FILE_TS} AS ts, s.value AS duration "
         f"FROM experiments e "
         f"LEFT JOIN exp_run_scalars s ON s.experiment_id = e.id AND s.channel = 'duration_s' "
         f"WHERE assembly_name IS NOT NULL"
@@ -324,13 +320,15 @@ def report_section(
 
 
 def main() -> None:
+    """Print nearest experiment/overview candidates for unlinked ``users`` rows.
+
+    Returns
+    -------
+    None
+        Exits with status 1 if the database does not exist.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--db",
-        type=Path,
-        default=Path("to_duckdb/test-magnetdb.duckdb"),
-        help="Target DuckDB database file.",
-    )
+    add_db_argument(parser)
     parser.add_argument(
         "--top",
         type=int,
@@ -350,7 +348,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    con = duckdb.connect(str(args.db), read_only=True)
+    con = open_db(args.db)
     try:
         experiments_index = build_experiments_index(con)
         experiments_unmatched = fetch_unmatched(con, "experiments_ids")

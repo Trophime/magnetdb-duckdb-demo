@@ -11,27 +11,23 @@ Run from the repository root, e.g.::
 """
 
 import argparse
-import sys
-from pathlib import Path
 
-import duckdb
-
-from magnetdb_duckdb.config import DEFAULT_DB  # noqa: E402
+from magnetdb_duckdb.cli_helpers import add_db_argument, open_db
 
 
 def main() -> None:
+    """Print the ``users`` rows linked to no experiment and no overview record.
+
+    Returns
+    -------
+    None
+        Exits with status 1 if the database does not exist.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--db", default=DEFAULT_DB, help=f"DuckDB file (default: {DEFAULT_DB})"
-    )
+    add_db_argument(parser)
     args = parser.parse_args()
 
-    db_path = Path(args.db)
-    if not db_path.exists():
-        print(f"Error: '{db_path}' does not exist.")
-        sys.exit(1)
-
-    with duckdb.connect(str(db_path), read_only=True) as con:
+    with open_db(args.db) as con:
         rows = con.execute(
             "SELECT * FROM users "
             "WHERE experiments_ids IS NULL AND overview_records_ids IS NULL "

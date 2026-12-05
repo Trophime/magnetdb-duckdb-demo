@@ -33,12 +33,11 @@ Run from the repository root, e.g.::
 
 import argparse
 from datetime import datetime
-from pathlib import Path
 
-import duckdb
 import pandas as pd
 
-from magnetdb_duckdb.crud import _EXP_FILE_TS  # noqa: E402
+from magnetdb_duckdb.cli_helpers import add_db_argument, open_db
+from magnetdb_duckdb.crud import _EXP_FILE_TS
 
 DRIFT_WINDOW_MIN = 90
 
@@ -204,13 +203,15 @@ def report_clock_drift(
 
 
 def main() -> None:
+    """Print the unlinked-experiments and clock-drift reports.
+
+    Returns
+    -------
+    None
+        Exits with status 1 if the database does not exist.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--db",
-        type=Path,
-        default=Path("to_duckdb/test-magnetdb.duckdb"),
-        help="Target DuckDB database file.",
-    )
+    add_db_argument(parser)
     parser.add_argument(
         "--housing",
         nargs="+",
@@ -248,7 +249,7 @@ def main() -> None:
     from_ts = datetime.fromisoformat(args.from_date)
 
     pd.set_option("display.width", 250)
-    with duckdb.connect(str(args.db), read_only=True) as con:
+    with open_db(args.db) as con:
         report_unlinked_experiments(con, from_ts, housing_filter, args.show_rows)
         report_clock_drift(con, from_ts, args.drift_threshold, housing_filter, args.show_rows)
 

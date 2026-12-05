@@ -34,7 +34,7 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
-import duckdb
+from magnetdb_duckdb.cli_helpers import add_db_argument, open_db
 
 TECH_STAFF_RESEARCH_AREA = "LNCMI Tech Staff"
 
@@ -256,13 +256,15 @@ def print_candidates(
 
 
 def main() -> None:
+    """Report the tech-staff bucket and candidate proposals for unmatched acronyms.
+
+    Returns
+    -------
+    None
+        Exits with status 1 if the database does not exist.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--db",
-        type=Path,
-        default=Path("to_duckdb/test-magnetdb.duckdb"),
-        help="Target DuckDB database file.",
-    )
+    add_db_argument(parser)
     parser.add_argument(
         "--proposals",
         type=Path,
@@ -295,7 +297,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    con = duckdb.connect(str(args.db), read_only=not args.apply_tech_staff)
+    con = open_db(args.db, read_only=not args.apply_tech_staff)
     try:
         tech_staff_rows = fetch_tech_staff_rows(con)
         total_tech_staff = sum(count for _, count in tech_staff_rows)
