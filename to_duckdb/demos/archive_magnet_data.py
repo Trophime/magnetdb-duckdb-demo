@@ -56,36 +56,15 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-import duckdb
-from python_magnetrun.utils.files import (
-    DIR_ARCHIVE,
-    DIR_DEFAULT,
-    DIR_SIGNAL_STATS,
-    DIR_SPIKE,
-    DIR_TRIGGER,
-)
-
-from magnetdb_duckdb.config import DEFAULT_DB  # noqa: E402
-from magnetdb_duckdb.populate import (  # noqa: E402
-    _PBSURV,
+from magnetdb_duckdb.cli_helpers import add_db_argument, open_db, resolve_record_path
+from magnetdb_duckdb.populate import (
     _RECORDS_BASE,
-    _SRV_SUBDIR,
     FILE_TZ,
     as_aware,
     parse_pupitre_file_ts,
 )
 
 _UTC = ZoneInfo("UTC")
-
-# TDMS mode (2nd underscore-part of the filename) -> subdirectory under pbsurv/<housing>/
-_TDMS_MODE_DIRS = {
-    "Overview": "Overview",
-    "Archive": DIR_ARCHIVE,
-    "Default": DIR_DEFAULT,
-    "Spikes": DIR_SPIKE,
-    "ManuelTrig": DIR_TRIGGER,
-    "Stats": DIR_SIGNAL_STATS,
-}
 
 # overview_records source columns whose on-disk layout is known
 _ARCHIVED_SOURCES = (
@@ -219,43 +198,6 @@ def get_overview_records(con, window: dict) -> list[tuple[str, dict[str, list[st
     return kept
 
 
-def resolve_path(name: str, housing: str, records_base: Path) -> tuple[Path, str] | None:
-    """Resolve a stored data filename to its on-disk path and archive member name.
-
-    Parameters
-    ----------
-    name : str
-        Value stored in the DB: a bare pupitre ``.txt`` or TDMS filename, or
-        an absolute path.
-    housing : str
-        Housing of the assembly (used for pupitre files).
-    records_base : :class:`~pathlib.Path`
-        Root of the records tree.
-
-    Returns
-    -------
-    tuple of (:class:`~pathlib.Path`, str) or None
-        ``(source path, archive member name relative to records_base)``, or
-        None when the filename matches no known layout.
-    """
-    path = Path(name)
-    if path.is_absolute():
-        try:
-            return path, str(path.relative_to(records_base))
-        except ValueError:
-            return path, str(path.relative_to(path.anchor))
-    if path.suffix.lower() == ".txt":
-        rel = Path(_SRV_SUBDIR) / housing / name
-    elif path.suffix.lower() == ".tdms":
-        parts = path.name.split("_")
-        if len(parts) < 2 or parts[1] not in _TDMS_MODE_DIRS:
-            return None
-        rel = Path(_PBSURV) / parts[0] / _TDMS_MODE_DIRS[parts[1]] / name
-    else:
-        return None
-    return records_base / rel, str(rel)
-
-
 class _HashingReader:
     """File wrapper that updates an md5 digest with everything read through it."""
 
@@ -352,9 +294,17 @@ def write_archive(
 
 
 def main() -> None:
+    """Select a magnet's data files and write them, with manifests, to a ``.tar.xz``.
+
+    Returns
+    -------
+    None
+        Exits with status 1 if the database, timezone or magnet is unknown,
+        or if no data file is found on disk.
+    """
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--magnet", required=True, help="Magnet name (magnets.name)")
-    parser.add_argument("--db", default=DEFAULT_DB, help=f"DuckDB file (default: {DEFAULT_DB})")
+    add_db_argument(parser)
     parser.add_argument(
         "--db-tz", default="UTC", dest="db_tz",
         help="Timezone of commissioned_at / decommissioned_at in the DB (default: UTC)",
@@ -374,10 +324,6 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    db_path = Path(args.db)
-    if not db_path.exists():
-        print(f"Error: '{db_path}' does not exist.")
-        sys.exit(1)
     try:
         db_tz = ZoneInfo(args.db_tz)
     except ZoneInfoNotFoundError:
@@ -391,7 +337,7 @@ def main() -> None:
     skipped: dict[str, int] = {}
 
     def add(assembly: str, kind: str, record: str, source: str, name: str, housing: str) -> None:
-        resolved = resolve_path(name, housing, records_base)
+        resolved = resolve_record_path(name, housing, records_base)
         if resolved is None:
             print(f"  [WARN] {kind} {record!r}: unknown layout for {source} file {name!r}, skipped")
             skipped[source] = skipped.get(source, 0) + 1
@@ -407,7 +353,7 @@ def main() -> None:
             "status": "archived" if exists else "missing",
         })
 
-    with duckdb.connect(str(db_path), read_only=True) as con:
+    with open_db(args.db) as con:
         if con.execute("SELECT 1 FROM magnets WHERE name = ?", [args.magnet]).fetchone() is None:
             print(f"Error: magnet '{args.magnet}' not found in magnets table.")
             sys.exit(1)
