@@ -35,7 +35,7 @@ After processing, `experiments.status` gets `"HOOP STRESS DONE"` appended — co
 
 Both Helix and Bitter parts are internally divided into axial sections (turn-groups/plates) with their own current density, but hoop stress is reported **once per DB part**, not once per section. For each part, the section whose z-extent actually contains an observation point `z0` is selected — Bz and current density are both sampled there — instead of an arbitrary "middle" section by array index.
 
-`z0` defaults to `0.0` per part (assumes magnets are centered on z=0) but is resolved **per magnet** from `site_magnets.z_offset` via `resolve_z0_by_type()`, so a magnet installed off-center within a site is evaluated at its own true axial position, not the site's. This is automatic — there is no `--z0` flag; update `site_magnets.z_offset` in the DB if a magnet is misaligned.
+`z0` defaults to `0.0` per part (assumes magnets are centered on z=0) but is resolved **per magnet** from `assembly_magnets.z_offset` via `resolve_z0_by_type()`, so a magnet installed off-center within an assembly is evaluated at its own true axial position, not the assembly's. This is automatic — there is no `--z0` flag; update `assembly_magnets.z_offset` in the DB if a magnet is misaligned.
 
 Bitter parts are additionally grouped from their physical plates (`BMagnets`) into one representative value per part via `mt.create_Bstack()`, so `B1_fast`, `B2_fast`, … correspond to DB parts, matching `H1_fast`, `H2_fast`, ….
 
@@ -43,24 +43,24 @@ Bitter parts are additionally grouped from their physical plates (`BMagnets`) in
 
 ## `hoop-stress compute`
 
-Processes all experiment files for one or more sites and persists results in `hoop_stress_bin_stats` and `hoop_stress_fatigue`.
+Processes all experiment files for one or more assemblies and persists results in `hoop_stress_bin_stats` and `hoop_stress_fatigue`.
 
 ```bash
-# One site (default bins)
-python magnetdb.py hoop-stress compute M10_M19071101_13 --db student.duckdb
+# One assembly (default bins)
+python magnetdb.py hoop-stress compute --assembly M10_A250429_00 --db student.duckdb
 
-# All sites
+# All assemblies
 python magnetdb.py hoop-stress compute --all --db student.duckdb
 
 # Custom bin edges
-python magnetdb.py hoop-stress compute M10_M19071101_13 \
+python magnetdb.py hoop-stress compute --assembly M10_A250429_00 \
     --bins 0,150,300,450,600 --db student.duckdb
 
 # Re-process already-computed experiments
-python magnetdb.py hoop-stress compute M10_M19071101_13 --reprocess
+python magnetdb.py hoop-stress compute --assembly M10_A250429_00 --reprocess
 
 # Dry run — discover files without writing
-python magnetdb.py hoop-stress compute M10_M19071101_13 --dry-run
+python magnetdb.py hoop-stress compute --assembly M10_A250429_00 --dry-run
 ```
 
 | Option | Default | Description |
@@ -78,15 +78,15 @@ python magnetdb.py hoop-stress compute M10_M19071101_13 --dry-run
 
 ## `hoop-stress part-history`
 
-Aggregates a part's hoop-stress bin-stats and fatigue proxy across every experiment (and site) it has contributed to, and persists a chronologically-sorted concatenation of its raw stress time series.
+Aggregates a part's hoop-stress bin-stats and fatigue proxy across every experiment (and assembly) it has contributed to, and persists a chronologically-sorted concatenation of its raw stress time series.
 
 ```bash
 python magnetdb.py hoop-stress part-history H12082401 --db student.duckdb
 ```
 
-Reads `hoop_stress_bin_stats`/`hoop_stress_fatigue` for the part (joined to `experiments` for the site/experiment list), and each contributing experiment's Parquet file — resolved via `hoop_stress_processed.parquet_path` — for the raw series; `t0`/`site_name` come from that file's own metadata (see `hoop-stress compute` above). Experiments whose Parquet predates the part-name column rename (no column named after the part) are skipped with a `[WARN]`.
+Reads `hoop_stress_bin_stats`/`hoop_stress_fatigue` for the part (joined to `experiments` for the assembly/experiment list), and each contributing experiment's Parquet file — resolved via `hoop_stress_processed.parquet_path` — for the raw series; `t0`/`assembly_name` come from that file's own metadata (see `hoop-stress compute` above). Experiments whose Parquet predates the part-name column rename (no column named after the part) are skipped with a `[WARN]`.
 
-Writes `<parquet_dir>/parts/<part_name>.parquet` (`timestamp`, `hoop_stress_MPa`, `experiment_id`, `site_name`), sorted by `timestamp`.
+Writes `<parquet_dir>/parts/<part_name>.parquet` (`timestamp`, `hoop_stress_MPa`, `experiment_id`, `assembly_name`), sorted by `timestamp`.
 
 | Option | Default | Description |
 |--------|---------|-------------|
@@ -94,7 +94,7 @@ Writes `<parquet_dir>/parts/<part_name>.parquet` (`timestamp`, `hoop_stress_MPa`
 
 ### Is fatigue additive across experiments?
 
-`part_history_stats` sums each contributing experiment's own `hoop_stress_fatigue.n_cycles`/`sum_range3` rather than rainflow-counting the full concatenated series `build_part_history_series` writes. Checked against 3 real parts spanning the same 71 real experiments (`test-magnetdb.duckdb`, site `M9_A230608_00`):
+`part_history_stats` sums each contributing experiment's own `hoop_stress_fatigue.n_cycles`/`sum_range3` rather than rainflow-counting the full concatenated series `build_part_history_series` writes. Checked against 3 real parts spanning the same 71 real experiments (`test-magnetdb.duckdb`, assembly `M9_A230608_00`):
 
 - `sum_range3` (the Miner's-rule-style cumulative damage proxy) agrees with a single rainflow pass on the concatenated series to float64 rounding (~1e-6 absolute out of ~1e9) — safe to treat as additive in practice.
 - `n_cycles` is close but not exact: off by 8 out of ~260,000 (~0.003%), concatenated always ≤ summed in all 3 parts checked.
@@ -110,10 +110,10 @@ This additivity is **not** a general rainflow-counting guarantee — it depends 
 Bar chart of per-part hoop stress at specific nominal currents, compared against the material Rpe limit.
 
 ```bash
-python magnetdb.py hoop-stress barchart M10_M19071101_13 --db student.duckdb
+python magnetdb.py hoop-stress barchart M10_A250429_00 --db student.duckdb
 
 # Specify operating currents
-python magnetdb.py hoop-stress barchart M10_M19071101_13 --i-h 26000 --i-b 0
+python magnetdb.py hoop-stress barchart M10_A250429_00 --i-h 26000 --i-b 0
 ```
 
 | Option | Default | Description |
@@ -129,14 +129,14 @@ python magnetdb.py hoop-stress barchart M10_M19071101_13 --i-h 26000 --i-b 0
 Normalised hoop-stress vs time plot from a pupitre measurement file.
 
 ```bash
-python magnetdb.py hoop-stress history M10_M19071101_13 --db student.duckdb
+python magnetdb.py hoop-stress history M10_A250429_00 --db student.duckdb
 
 # Explicit pupitre file
-python magnetdb.py hoop-stress history M10_M19071101_13 \
+python magnetdb.py hoop-stress history M10_A250429_00 \
     --pupitre /path/to/file.txt
 
 # Use python_magnetrun loader (supports .tdms and path auto-resolution)
-python magnetdb.py hoop-stress history M10_M19071101_13 --use-mrun
+python magnetdb.py hoop-stress history M10_A250429_00 --use-mrun
 ```
 
 ---
@@ -146,10 +146,10 @@ python magnetdb.py hoop-stress history M10_M19071101_13 --use-mrun
 Descriptive statistics (mean, std, peak) of the hoop-stress time series.
 
 ```bash
-python magnetdb.py hoop-stress stats M10_M19071101_13 --db student.duckdb
+python magnetdb.py hoop-stress stats M10_A250429_00 --db student.duckdb
 
 # Save to CSV
-python magnetdb.py hoop-stress stats M10_M19071101_13 --output stats.csv
+python magnetdb.py hoop-stress stats M10_A250429_00 --output stats.csv
 ```
 
 ---
@@ -159,10 +159,10 @@ python magnetdb.py hoop-stress stats M10_M19071101_13 --output stats.csv
 Rainflow cycle counting on the hoop-stress time series (fatigue assessment).
 
 ```bash
-python magnetdb.py hoop-stress fatigue M10_M19071101_13 --db student.duckdb
+python magnetdb.py hoop-stress fatigue M10_A250429_00 --db student.duckdb
 
 # Change number of histogram bins
-python magnetdb.py hoop-stress fatigue M10_M19071101_13 --bins 20
+python magnetdb.py hoop-stress fatigue M10_A250429_00 --bins 20
 ```
 
 ---
@@ -174,7 +174,7 @@ python magnetdb.py hoop-stress fatigue M10_M19071101_13 --bins 20
 | `--db` | `student_magnetdb.duckdb` | DuckDB file |
 | `--geometries` | `geometries/` | Directory of YAML geometry files |
 | `--debug` | — | Enable debug output from `magnet_setup()` |
-| `--pupitre FILE ...` | — | Explicit pupitre file(s); omit to use all experiments for the site |
+| `--pupitre FILE ...` | — | Explicit pupitre file(s); omit to use all experiments for the assembly |
 | `--pupitre-datadir DIR` | from `python_magnetrun` | Root directory for pupitre TXT resolution |
 | `--use-mrun` | — | Load via `python_magnetrun.MagnetRun.load_mrun()` |
 | `--check` | — | Validate fast results row by row against `bmap.getHoop` |
@@ -184,11 +184,11 @@ python magnetdb.py hoop-stress fatigue M10_M19071101_13 --bins 20
 
 ## Standalone pipeline (`compute_hoop_stats.py`)
 
-The `hoop-stress compute` subcommand delegates to `compute_hoop_stats.py`, which can also be run directly:
+The `hoop-stress compute` subcommand delegates to `compute_hoop_stats.py`, which can also be run directly (`python -m magnetdb_duckdb.compute_hoop_stats`):
 
 ```bash
-python compute_hoop_stats.py --site M9_M19061901 --db student.duckdb
-python compute_hoop_stats.py --site M9_M19061901 --bins 0,150,300,450,600 \
+python -m magnetdb_duckdb.compute_hoop_stats --assembly M9_A230801_00 --db student.duckdb
+python -m magnetdb_duckdb.compute_hoop_stats --assembly M9_A230801_00 --bins 0,150,300,450,600 \
     --db student.duckdb --reprocess
 ```
 

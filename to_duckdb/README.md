@@ -433,9 +433,9 @@ done
 python magnetdb.py hoop-stress compute --all --db $DB
 
 # 6. Query
-python tutorials/queries.py
-python tutorials/query_cumstats.py --db $DB --site M9_A19061901_00 scalars
-python tutorials/query_cumstats.py --db $DB --site M9_A19061901_00 site-bins \
+python ../apps/tutorials/queries.py
+python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A19061901_00 scalars
+python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A19061901_00 assembly-bins \
     --channels Ptot,tsb --plot
 python magnetdb.py hoop-stress barchart M9_A19061901_00 --db $DB
 python magnetdb.py hoop-stress fatigue  M9_A19061901_00 --db $DB
@@ -502,7 +502,7 @@ The diagram colour-codes tables by role:
 8. Sites and magnets in which a given part has been used
 
 ```bash
-python tutorials/queries.py
+python ../apps/tutorials/queries.py
 ```
 
 When copying cells into Jupyter, paste the connection block (`DB_PATH` + `con = …`) first. `DB_PATH` falls back to `"magnetdb.duckdb"` (cwd-relative) when `__file__` is not defined in a notebook context.
