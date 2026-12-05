@@ -9,8 +9,6 @@ import pytest
 
 from magnetdb_duckdb.etl_spec import (
     CHANNEL_TAG,
-    FIELD_SCALE_TAG,
-    FIELD_TIME_TAG,
     add_rule,
     add_tag,
     build_pupitre_etl_spec,
@@ -18,7 +16,6 @@ from magnetdb_duckdb.etl_spec import (
     import_pupitre_checks,
     list_rules,
     list_tags,
-    overview_rules,
     remove_rule,
     remove_tag,
     replace_record_tags,
@@ -582,19 +579,33 @@ def test_cli_etl_dump_and_import(tmp_path, monkeypatch, capsys):
 
 OVR = "overview_records"
 
+# Red until PLAN_overview_record_checks.md is implemented; strict, so the
+# markers must be removed once these tests pass.
+_PLANNED = pytest.mark.xfail(strict=True, reason="PLAN_overview_record_checks.md not implemented")
 
+
+def _etl(name):
+    """Name PLAN_overview_record_checks.md adds to etl_spec, imported when the test runs."""
+    from magnetdb_duckdb import etl_spec
+
+    return getattr(etl_spec, name)
+
+
+@_PLANNED
 def test_field_tags_seeded(con):
     tags = _tags(con)
-    assert (tags[FIELD_SCALE_TAG]["color"], tags[FIELD_SCALE_TAG]["severity"]) == ("#cff4fc", 2)
-    assert (tags[FIELD_TIME_TAG]["color"], tags[FIELD_TIME_TAG]["severity"]) == ("#f7d6e6", 1)
+    assert (tags[_etl("FIELD_SCALE_TAG")]["color"], tags[_etl("FIELD_SCALE_TAG")]["severity"]) == ("#cff4fc", 2)
+    assert (tags[_etl("FIELD_TIME_TAG")]["color"], tags[_etl("FIELD_TIME_TAG")]["severity"]) == ("#f7d6e6", 1)
 
 
-@pytest.mark.parametrize("name", [FIELD_SCALE_TAG, FIELD_TIME_TAG])
+@_PLANNED
+@pytest.mark.parametrize("name", ["FIELD_SCALE_TAG", "FIELD_TIME_TAG"])
 def test_remove_field_tag_refused(con, name):
     with pytest.raises(ValueError, match="built-in"):
-        remove_tag(con, name)
+        remove_tag(con, _etl(name))
 
 
+@_PLANNED
 def test_overview_rule_has_overview_source(con):
     add_rule(con, "U_A1_vs_A2", "Tension_A1 - Tension_A2", "max_abs", 1.0, housing="M9",
              applies_to=OVR)
@@ -606,7 +617,7 @@ def test_overview_rule_has_overview_source(con):
     "kwargs, match",
     [
         ({"applies_to": "nothing"}, "applies_to"),
-        ({"applies_to": OVR, "sources": ["pupitre"]}, "sources"),
+        pytest.param({"applies_to": OVR, "sources": ["pupitre"]}, "sources", marks=_PLANNED),
         ({"sources": ["overview"]}, "sources"),
     ],
 )
@@ -615,6 +626,7 @@ def test_bad_target_refused(con, kwargs, match):
         add_rule(con, "r", "Idcct1 - Idcct2", "max_abs", 1.0, housing="M9", **kwargs)
 
 
+@_PLANNED
 def test_same_name_on_both_targets(con):
     add_rule(con, "A1_vs_A2", "Idcct1 - Idcct2", "p99_abs", 280.0, housing="M9")
     add_rule(con, "A1_vs_A2", "Idcct1 - Idcct2", "p99_abs", 300.0, housing="M9", applies_to=OVR)
@@ -625,17 +637,19 @@ def test_same_name_on_both_targets(con):
     assert [(r["applies_to"], r["tol"]) for r in list_rules(con)] == [("experiments", 280.0)]
 
 
+@_PLANNED
 def test_overview_rules_kept_apart(con):
     add_rule(con, "pup", "Idcct1 - Idcct2", "p99_abs", 1.0, housing="M9")
     add_rule(con, "ovr", "Tension_A1 - Tension_A2", "max_abs", 1.0, housing="M9", applies_to=OVR)
     add_rule(con, "ovr", "Tension_A1 - Tension_A2", "max_abs", 2.0, assembly="M9_A260602_00",
              applies_to=OVR)
     at = datetime(2026, 6, 10, tzinfo=PARIS)
-    rules = overview_rules(con, "M9", "M9_A260602_00", at)
+    rules = _etl("overview_rules")(con, "M9", "M9_A260602_00", at)
     assert [(r["name"], r["tol"], r["scope"]) for r in rules] == [("ovr", 2.0, "assembly")]
     assert list(_rules(con)) == ["pup"]
 
 
+@_PLANNED
 def test_record_tags_from_cross_checks(con):
     checks = [
         {"kind": "cross", "name": "Field_scale", "value": 0.02, "tol": 0.005, "ok": False},
@@ -646,9 +660,10 @@ def test_record_tags_from_cross_checks(con):
         "SELECT tag, rule, value, tolerance FROM record_tags WHERE record_table = ? AND record_key = ?",
         [OVR, "M9_Overview_250701-1000"],
     ).fetchall()
-    assert rows == [(FIELD_SCALE_TAG, "Field_scale", 0.02, 0.005)]
+    assert rows == [(_etl("FIELD_SCALE_TAG"), "Field_scale", 0.02, 0.005)]
 
 
+@_PLANNED
 def test_dump_import_overview_rule(con):
     _fill(con)
     add_rule(con, "U_A1_vs_A2", "Tension_A1 - Tension_A2", "max_abs", 1.0, housing="M9",
@@ -659,7 +674,7 @@ def test_dump_import_overview_rule(con):
         "stat": "max_abs", "tol": 1.0, "applies_to": OVR,
     } in checks["rules"]
     assert all("applies_to" not in r for r in checks["rules"] if r["name"] != "U_A1_vs_A2")
-    assert all(t["name"] not in (FIELD_SCALE_TAG, FIELD_TIME_TAG) for t in checks["tags"])
+    assert all(t["name"] not in (_etl("FIELD_SCALE_TAG"), _etl("FIELD_TIME_TAG")) for t in checks["tags"])
     other = build_db()
     try:
         import_pupitre_checks(other, checks)
@@ -668,6 +683,7 @@ def test_dump_import_overview_rule(con):
         other.close()
 
 
+@_PLANNED
 def test_cli_overview_rule(tmp_path, monkeypatch, capsys):
     db = tmp_path / "test.duckdb"
     build_db(str(db)).close()
