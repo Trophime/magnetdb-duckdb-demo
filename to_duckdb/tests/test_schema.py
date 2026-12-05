@@ -238,3 +238,8 @@ def test_decommisioned_typo_migrated_to_disassembled(con):
     ensure_schema(con)
     row = con.execute("SELECT status FROM assemblies WHERE name = 'A_LEGACY'").fetchone()
     assert row[0] == "disassembled"
+
+
+@pytest.mark.parametrize("column", ["checks", "checked_at"])
+def test_overview_records_check_columns_exist(con, column):
+    assert column in _columns(con, "overview_records")

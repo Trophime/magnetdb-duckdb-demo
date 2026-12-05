@@ -9,6 +9,8 @@ import pytest
 
 from magnetdb_duckdb.etl_spec import (
     CHANNEL_TAG,
+    FIELD_SCALE_TAG,
+    FIELD_TIME_TAG,
     add_rule,
     add_tag,
     build_pupitre_etl_spec,
@@ -16,6 +18,7 @@ from magnetdb_duckdb.etl_spec import (
     import_pupitre_checks,
     list_rules,
     list_tags,
+    overview_rules,
     remove_rule,
     remove_tag,
     replace_record_tags,
@@ -571,3 +574,111 @@ def test_cli_etl_dump_and_import(tmp_path, monkeypatch, capsys):
     assert "2 tags, 4 rules, 1 wirings" in out
     with duckdb.connect(str(src), read_only=True) as a, duckdb.connect(str(dst), read_only=True) as b:
         assert _state(a) == _state(b)
+
+
+# ---------------------------------------------------------------------------
+# overview-record rules and tags (PLAN_overview_record_checks.md)
+# ---------------------------------------------------------------------------
+
+OVR = "overview_records"
+
+
+def test_field_tags_seeded(con):
+    tags = _tags(con)
+    assert (tags[FIELD_SCALE_TAG]["color"], tags[FIELD_SCALE_TAG]["severity"]) == ("#cff4fc", 2)
+    assert (tags[FIELD_TIME_TAG]["color"], tags[FIELD_TIME_TAG]["severity"]) == ("#f7d6e6", 1)
+
+
+@pytest.mark.parametrize("name", [FIELD_SCALE_TAG, FIELD_TIME_TAG])
+def test_remove_field_tag_refused(con, name):
+    with pytest.raises(ValueError, match="built-in"):
+        remove_tag(con, name)
+
+
+def test_overview_rule_has_overview_source(con):
+    add_rule(con, "U_A1_vs_A2", "Tension_A1 - Tension_A2", "max_abs", 1.0, housing="M9",
+             applies_to=OVR)
+    (rule,) = list_rules(con)
+    assert (rule["applies_to"], rule["sources"]) == (OVR, ["overview"])
+
+
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        ({"applies_to": "nothing"}, "applies_to"),
+        ({"applies_to": OVR, "sources": ["pupitre"]}, "sources"),
+        ({"sources": ["overview"]}, "sources"),
+    ],
+)
+def test_bad_target_refused(con, kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        add_rule(con, "r", "Idcct1 - Idcct2", "max_abs", 1.0, housing="M9", **kwargs)
+
+
+def test_same_name_on_both_targets(con):
+    add_rule(con, "A1_vs_A2", "Idcct1 - Idcct2", "p99_abs", 280.0, housing="M9")
+    add_rule(con, "A1_vs_A2", "Idcct1 - Idcct2", "p99_abs", 300.0, housing="M9", applies_to=OVR)
+    assert sorted((r["applies_to"], r["tol"]) for r in list_rules(con)) == [
+        ("experiments", 280.0), (OVR, 300.0),
+    ]
+    remove_rule(con, "A1_vs_A2", housing="M9", applies_to=OVR)
+    assert [(r["applies_to"], r["tol"]) for r in list_rules(con)] == [("experiments", 280.0)]
+
+
+def test_overview_rules_kept_apart(con):
+    add_rule(con, "pup", "Idcct1 - Idcct2", "p99_abs", 1.0, housing="M9")
+    add_rule(con, "ovr", "Tension_A1 - Tension_A2", "max_abs", 1.0, housing="M9", applies_to=OVR)
+    add_rule(con, "ovr", "Tension_A1 - Tension_A2", "max_abs", 2.0, assembly="M9_A260602_00",
+             applies_to=OVR)
+    at = datetime(2026, 6, 10, tzinfo=PARIS)
+    rules = overview_rules(con, "M9", "M9_A260602_00", at)
+    assert [(r["name"], r["tol"], r["scope"]) for r in rules] == [("ovr", 2.0, "assembly")]
+    assert list(_rules(con)) == ["pup"]
+
+
+def test_record_tags_from_cross_checks(con):
+    checks = [
+        {"kind": "cross", "name": "Field_scale", "value": 0.02, "tol": 0.005, "ok": False},
+        {"kind": "cross", "name": "Field_time", "value": 0.01, "tol": 0.05, "ok": True},
+    ]
+    replace_record_tags(con, OVR, "M9_Overview_250701-1000", checks)
+    rows = con.execute(
+        "SELECT tag, rule, value, tolerance FROM record_tags WHERE record_table = ? AND record_key = ?",
+        [OVR, "M9_Overview_250701-1000"],
+    ).fetchall()
+    assert rows == [(FIELD_SCALE_TAG, "Field_scale", 0.02, 0.005)]
+
+
+def test_dump_import_overview_rule(con):
+    _fill(con)
+    add_rule(con, "U_A1_vs_A2", "Tension_A1 - Tension_A2", "max_abs", 1.0, housing="M9",
+             applies_to=OVR)
+    checks = dump_pupitre_checks(con)
+    assert {
+        "name": "U_A1_vs_A2", "housing": "M9", "expr": "Tension_A1 - Tension_A2",
+        "stat": "max_abs", "tol": 1.0, "applies_to": OVR,
+    } in checks["rules"]
+    assert all("applies_to" not in r for r in checks["rules"] if r["name"] != "U_A1_vs_A2")
+    assert all(t["name"] not in (FIELD_SCALE_TAG, FIELD_TIME_TAG) for t in checks["tags"])
+    other = build_db()
+    try:
+        import_pupitre_checks(other, checks)
+        assert _state(other) == _state(con)
+    finally:
+        other.close()
+
+
+def test_cli_overview_rule(tmp_path, monkeypatch, capsys):
+    db = tmp_path / "test.duckdb"
+    build_db(str(db)).close()
+    _run(monkeypatch, "rule", "add", "U_A1_vs_A2", "--expr", "Tension_A1 - Tension_A2",
+         "--stat", "max_abs", "--tol", "1", "--housing", "M9", "--applies-to", OVR, "--db", str(db))
+    capsys.readouterr()
+    _run(monkeypatch, "rule", "show", "--db", str(db))
+    out = capsys.readouterr().out
+    assert "U_A1_vs_A2" in out and OVR in out
+    _run(monkeypatch, "rule", "remove", "U_A1_vs_A2", "--housing", "M9", "--applies-to", OVR,
+         "--db", str(db))
+    capsys.readouterr()
+    _run(monkeypatch, "rule", "show", "--db", str(db))
+    assert "U_A1_vs_A2" not in capsys.readouterr().out
