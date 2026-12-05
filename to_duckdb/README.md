@@ -13,19 +13,27 @@ These scripts are **admin tools** — they are not part of `python_magnetdb`. On
 ```
 to_duckdb/
 ├── README.md                    ← this file
-├── schema.py                    ← canonical DDL (single source of truth)
-├── schema_diagram.py            ← text summary + graphical ER diagram
-├── crud.py                      ← low-level CRUD helpers
-├── populate.py                  ← filesystem scanning for TDMS / pupitre files
-├── magnetdb.py                  ← unified CLI entry point (use this)
-├── compute_op_stats.py          ← ingest per-file operational statistics
-├── compute_hoop_stats.py        ← ingest per-file hoop-stress statistics
-├── query_cumstats.py            ← query cumulative stats by site / magnet / part
-├── stress_map.py                ← hoop-stress analysis library (geometry, plots)
-├── impact.py                    ← impact of updates on stored results (stale marking)
-├── suggest_rings.py             ← propose rings for insert magnets that have none
-├── setup_simulation.py          ← Feel++ simulation setup for an assembly or magnet
-├── conftest.py                  ← pytest fixtures
+├── pyproject.toml               ← package `magnetdb_duckdb`, deps, ruff/ty/bandit config
+├── magnetdb.py                  ← wrapper → magnetdb_duckdb.magnetdb (unified CLI, use this)
+├── compute_exp_stats.py         ← wrapper → magnetdb_duckdb.compute_exp_stats
+├── compute_op_stats.py          ← wrapper → magnetdb_duckdb.compute_op_stats
+├── check_experiment_files.py    ← wrapper → magnetdb_duckdb.check_experiment_files
+├── src/magnetdb_duckdb/         ← the package (imported as magnetdb_duckdb.<module>)
+│   ├── schema.py                ← canonical DDL (single source of truth)
+│   ├── schema_diagram.py        ← text summary + graphical ER diagram
+│   ├── crud.py                  ← low-level CRUD helpers
+│   ├── populate.py              ← filesystem scanning for TDMS / pupitre files
+│   ├── magnetdb.py              ← unified CLI
+│   ├── compute_exp_stats.py     ← ingest per-file experiment statistics
+│   ├── compute_op_stats.py      ← ingest per-file operational statistics
+│   ├── compute_hoop_stats.py    ← ingest per-file hoop-stress statistics
+│   ├── stress_map.py            ← hoop-stress analysis library (geometry, plots)
+│   ├── impact.py                ← impact of updates on stored results (stale marking)
+│   ├── suggest_rings.py         ← propose rings for insert magnets that have none
+│   ├── setup_simulation.py      ← Feel++ simulation setup for an assembly or magnet
+│   └── ...                      ← config, enums, checks, etl_spec, record_io, ...
+├── demos/                       ← standalone scripts (users table, linking reports, plots)
+├── migrations/                  ← one-off database migrations
 ├── docs/
 │   ├── loading.md               ← adding magnets, assemblies, materials
 │   ├── populate.md              ← populate subcommands
@@ -33,28 +41,12 @@ to_duckdb/
 │   ├── query_cumstats.md        ← query_cumstats.py full CLI + API reference
 │   ├── hoop-stress.md           ← hoop-stress compute and visualisation
 │   └── schema.md                ← database schema reference + JSON formats
-├── tests/
-│   ├── test_schema.py
-│   ├── test_crud.py
-│   ├── test_add_magnet.py
-│   ├── test_add_assembly.py
-│   ├── test_magnetdb.py
-│   ├── test_material_db.py
-│   ├── test_impact.py
-│   └── test_housing_config_db.py
-├── tutorials/                   ← standalone demo scripts
-│   ├── README.md
-│   ├── queries.py               ← ready-to-run DuckDB query examples
-│   ├── statheures_demo.py       ← field-time histogram demo
-│   ├── stress_map.py            ← shim → magnetdb.py hoop-stress
-│   ├── student_statheures_note.md
-│   └── README_student_stress_map.md
-├── marimo/
-│   ├── select_assembly.py       ← interactive Marimo assembly browser
-│   └── select_assembly_note.md
-└── deprecated/                  ← superseded standalone scripts
-    └── DEPRECATED.md
+├── tests/                       ← pytest suite (conftest.py holds the fixtures)
+└── plans/                       ← design notes and plans
 ```
+
+Modules without a root wrapper run as `python -m magnetdb_duckdb.<module>`,
+e.g. `python -m magnetdb_duckdb.suggest_rings --help`.
 
 ---
 
@@ -64,8 +56,14 @@ to_duckdb/
 cd to_duckdb/
 python3 -m venv venv
 source venv/bin/activate   # Windows: venv\Scripts\activate
-pip install .[test,notebook,cli]
+pip install -e ".[test,notebook,cli]"
 ```
+
+The install is editable (`-e`): `magnetdb_duckdb` is then importable from
+any directory, and edits under `src/` take effect without reinstalling. With
+the repository's uv-managed `.venv`, run
+`uv pip install --python ../.venv/bin/python -e ".[test,notebook,cli,lint]"`.
+Reinstall once after pulling a change to `pyproject.toml`.
 
 ### Linting
 
@@ -74,7 +72,7 @@ installed with the `lint` extra. Run them from `to_duckdb/` with the venv
 activated (ty finds the interpreter through `VIRTUAL_ENV`):
 
 ```bash
-pip install .[lint]
+pip install -e ".[lint]"
 ruff check .                     # lint (add --fix for safe autofixes)
 ty check                         # type check
 bandit -c pyproject.toml -r .    # security
@@ -328,11 +326,11 @@ JSON. The database is only read; build it from the current JSON first (e.g.
 ```bash
 # Report: choice per slot, alternatives with the magnets holding them,
 # placeholders, excluded rings, existing violations
-python suggest_rings.py --db ../magnetdb-scratch --json-dir ../../hifimagnet-projects/magnetdb.json
+python -m magnetdb_duckdb.suggest_rings --db ../magnetdb-scratch --json-dir ../../hifimagnet-projects/magnetdb.json
 
 # Insert the rings after the last helix of each target JSON and create the
 # placeholder ring files; a second run finds no target and changes nothing
-python suggest_rings.py --db ../magnetdb-scratch --json-dir ../../hifimagnet-projects/magnetdb.json --write
+python -m magnetdb_duckdb.suggest_rings --db ../magnetdb-scratch --json-dir ../../hifimagnet-projects/magnetdb.json --write
 ```
 
 `--magnet NAME` restricts the run to one target. The ring geometry files are
@@ -353,12 +351,12 @@ DB=$(ls -t magnetdb-*.duckdb | head -1)   # newest database (opened read-only)
 WD=$HOME/setups                            # one empty directory per setup
 
 # One magnet (e.g. its own inductance)
-python setup_simulation.py --db $DB --assembly M9_A230801_00 \
+python -m magnetdb_duckdb.setup_simulation --db $DB --assembly M9_A230801_00 \
     --magnet M23072801 --current M23072801=31000 \
     --model thmag_hcurl --cooling gradHZ --wd $WD/M23072801
 
 # The whole assembly: one --current per magnet
-python setup_simulation.py --db $DB --assembly M9_A230801_00 \
+python -m magnetdb_duckdb.setup_simulation --db $DB --assembly M9_A230801_00 \
     --current M23072801=31000 --current M9Bitters-newBi08=33000 \
     --model thmag_hcurl --cooling gradHZ --wd $WD/M9_A230801_00
 ```
@@ -470,13 +468,13 @@ summary or a graphical ER diagram (PNG / SVG / PDF).
 
 ```bash
 # Text summary — all 21 tables with columns, types, and PK/FK markers
-python schema_diagram.py --text
+python -m magnetdb_duckdb.schema_diagram --text
 
 # Graphical ER diagram saved to schema_diagram.png (default)
-python schema_diagram.py
+python -m magnetdb_duckdb.schema_diagram
 
 # Custom DB file and output path
-python schema_diagram.py --db /path/to/magnetdb.duckdb --output er.svg
+python -m magnetdb_duckdb.schema_diagram --db /path/to/magnetdb.duckdb --output er.svg
 ```
 
 The diagram colour-codes tables by role:
