@@ -24,6 +24,8 @@ from magnetdb_duckdb.schema import COIL_TYPES
 # to_duckdb/ for the editable install (src/magnetdb_duckdb/cli_helpers.py)
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 DB_GLOB = "magnetdb-*.duckdb"
+# the repository's Data/ folder (EXPERIENCES_LOG.csv, proposals.csv, ...)
+DATA_DIR = PROJECT_DIR.parent / "Data"
 
 # TDMS mode (2nd underscore-part of the filename) -> subdirectory under pbsurv/<housing>/
 _TDMS_MODE_DIRS = {
@@ -73,6 +75,35 @@ def add_db_argument(parser: argparse.ArgumentParser) -> None:
         default=default,
         help=f"DuckDB file (default: newest to_duckdb/{DB_GLOB}, currently {current})",
     )
+
+
+def require_db_for_write(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, action: str
+) -> None:
+    """Exit with a usage error when a run that writes was not given ``--db``.
+
+    The :func:`add_db_argument` default (the newest DB) is only meant for
+    reading, so a script that modifies the database must be told which one.
+
+    Parameters
+    ----------
+    parser : :class:`argparse.ArgumentParser`
+        Parser extended by :func:`add_db_argument`.
+    args : :class:`argparse.Namespace`
+        Its parsed arguments.
+    action : str
+        What writes, for the message, e.g. ``"--apply-tech-staff"``.
+
+    Returns
+    -------
+    None
+        Exits with status 2 (argparse usage error) when ``--db`` was omitted.
+    """
+    if args.db is parser.get_default("db"):
+        parser.error(
+            f"{action} writes to the database: pass --db explicitly "
+            f"(the default, the newest to_duckdb/{DB_GLOB}, is only used for reading)"
+        )
 
 
 def open_db(db_path: Path | None, read_only: bool = True) -> duckdb.DuckDBPyConnection:

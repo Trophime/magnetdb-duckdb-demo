@@ -2,17 +2,22 @@
 Tests for magnetdb_duckdb.cli_helpers.
 """
 
+import argparse
 import os
 from pathlib import Path
 
 import pytest
 
 from magnetdb_duckdb.cli_helpers import (
+    DATA_DIR,
+    PROJECT_DIR,
+    add_db_argument,
     compress_regimes,
     get_experiment,
     get_magnet_parts,
     latest_db,
     open_db,
+    require_db_for_write,
     resolve_record_path,
     sanitize_filename,
 )
@@ -35,6 +40,40 @@ def test_latest_db_picks_newest_magnetdb_file(tmp_path):
 def test_latest_db_none_when_no_match(tmp_path):
     _touch(tmp_path / "test-magnetdb.duckdb", 1000)
     assert latest_db(tmp_path) is None
+
+
+def test_data_dir_is_repository_data_folder():
+    assert (DATA_DIR.parent, DATA_DIR.name) == (PROJECT_DIR.parent, "Data")
+    assert PROJECT_DIR.name == "to_duckdb"
+
+
+def _db_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser()
+    add_db_argument(parser)
+    return parser
+
+
+def test_require_db_for_write_refuses_default(capsys):
+    parser = _db_parser()
+    with pytest.raises(SystemExit) as exc:
+        require_db_for_write(parser, parser.parse_args([]), "--apply")
+    assert exc.value.code == 2
+    assert "--apply writes to the database: pass --db explicitly" in capsys.readouterr().err
+
+
+def test_require_db_for_write_accepts_explicit_db(tmp_path):
+    parser = _db_parser()
+    args = parser.parse_args(["--db", str(tmp_path / "x.duckdb")])
+    require_db_for_write(parser, args, "--apply")
+
+
+def test_require_db_for_write_accepts_explicit_default_path():
+    """Naming the newest DB explicitly is a deliberate choice, so it is allowed."""
+    parser = _db_parser()
+    default = parser.get_default("db")
+    if default is None:
+        pytest.skip("no magnetdb-*.duckdb in to_duckdb/")
+    require_db_for_write(parser, parser.parse_args(["--db", str(default)]), "--apply")
 
 
 def test_open_db_exits_on_missing_file(tmp_path, capsys):
