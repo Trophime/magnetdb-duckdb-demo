@@ -4,9 +4,13 @@ Standalone demo scripts for the student MagnetDB DuckDB.
 
 They import the `magnetdb_duckdb` package, so install it first
 (`uv pip install -e ./to_duckdb`, see `../README.md`); they then run from any
-directory. Except for `users_table_demo.py`, `--db` defaults to the most
-recently modified `to_duckdb/magnetdb-*.duckdb` (`--help` shows which one);
-the shared option handling is in `magnetdb_duckdb.cli_helpers`.
+directory. `--db` defaults to the most recently modified
+`to_duckdb/magnetdb-*.duckdb` (`--help` shows which one), **for reading
+only**: a run that writes (`users_table_demo.py` except `--list`/`--view`,
+`find_research_area_candidates.py --apply-tech-staff`) stops with a usage
+error unless `--db` is given. `Data/...` defaults are the repository's `Data/`
+folder, wherever the script is run from. The shared option handling is in
+`magnetdb_duckdb.cli_helpers`.
 
 ---
 
@@ -62,23 +66,24 @@ are also reflected in `experiments`, per housing and year. Pass
 per-row listings.
 
 ```bash
-python to_duckdb/demos/users_table_demo.py
 python to_duckdb/demos/users_table_demo.py --db to_duckdb/test-magnetdb.duckdb
-python to_duckdb/demos/users_table_demo.py --from 2020-01-01
-python to_duckdb/demos/users_table_demo.py --fuzzy-cutoff 0.8 --sample 10
-python to_duckdb/demos/users_table_demo.py --housing M9 M10
-python to_duckdb/demos/users_table_demo.py --sync
-python to_duckdb/demos/users_table_demo.py --no-link
-python to_duckdb/demos/users_table_demo.py --link-only
-python to_duckdb/demos/users_table_demo.py --link-only --no-rows
-python to_duckdb/demos/users_table_demo.py --link-only --margin 0
+python to_duckdb/demos/users_table_demo.py --db to_duckdb/test-magnetdb.duckdb --from 2020-01-01
+python to_duckdb/demos/users_table_demo.py --db to_duckdb/test-magnetdb.duckdb --fuzzy-cutoff 0.8 --sample 10
+python to_duckdb/demos/users_table_demo.py --db to_duckdb/test-magnetdb.duckdb --housing M9 M10
+python to_duckdb/demos/users_table_demo.py --db to_duckdb/test-magnetdb.duckdb --sync
+python to_duckdb/demos/users_table_demo.py --db to_duckdb/test-magnetdb.duckdb --no-link
+python to_duckdb/demos/users_table_demo.py --db to_duckdb/test-magnetdb.duckdb --link-only
+python to_duckdb/demos/users_table_demo.py --db to_duckdb/test-magnetdb.duckdb --link-only --no-rows
+python to_duckdb/demos/users_table_demo.py --db to_duckdb/test-magnetdb.duckdb --link-only --margin 0
+python to_duckdb/demos/users_table_demo.py --list
+python to_duckdb/demos/users_table_demo.py --view GSO02
 ```
 
 | Flag | Default | Description |
 |---|---|---|
-| `--db` | `to_duckdb/test-magnetdb.duckdb` | Target DuckDB file |
-| `--log` | `Data/EXPERIENCES_LOG.csv` | Input EXPERIENCES_LOG CSV |
-| `--proposals` | `Data/proposals.csv` | Input proposals CSV |
+| `--db` | newest `to_duckdb/magnetdb-*.duckdb`, for `--list`/`--view` only | Target DuckDB file; required by every mode that writes |
+| `--log` | repository `Data/EXPERIENCES_LOG.csv` | Input EXPERIENCES_LOG CSV |
+| `--proposals` | repository `Data/proposals.csv` | Input proposals CSV |
 | `--from` | none (no filtering) | Discard entries before this date (Europe/Paris local time), e.g. `2020-01-01` |
 | `--fuzzy-cutoff` | `0.8` | `difflib` similarity cutoff for fuzzy acronym matching |
 | `--corrections` | `demos/acronym_corrections.csv` | Per-row EXPERIENCES_LOG acronym corrections (`hstart,magnet,acronym,corrected_acronym,reason`) |
@@ -89,6 +94,8 @@ python to_duckdb/demos/users_table_demo.py --link-only --margin 0
 | `--no-link` | off (linking runs) | Skip backfilling `experiments_ids`/`overview_records_ids` after (re)populating |
 | `--link-only` | off | Skip the CSV rebuild entirely; just re-run the `experiments_ids`/`overview_records_ids` backfill against the table's current contents. Mutually exclusive with `--sync`/`--no-link` |
 | `--no-rows` | off (rows shown) | Skip the full per-row listings in the coverage/unlinked reports (summary counts and breakdowns are always printed) |
+| `--list` | off | List the distinct acronyms in `users` and exit (read-only) |
+| `--view [ACRONYM]` | off | Show all users, or one acronym's detail, and exit (read-only) |
 
 ---
 
@@ -120,7 +127,7 @@ two buckets:
 
 ```bash
 python to_duckdb/demos/find_research_area_candidates.py
-python to_duckdb/demos/find_research_area_candidates.py --apply-tech-staff
+python to_duckdb/demos/find_research_area_candidates.py --apply-tech-staff --db to_duckdb/test-magnetdb.duckdb
 python to_duckdb/demos/find_research_area_candidates.py --acronym GSO02
 python to_duckdb/demos/find_research_area_candidates.py --top 5 --min-score 0.5
 ```
@@ -128,11 +135,11 @@ python to_duckdb/demos/find_research_area_candidates.py --top 5 --min-score 0.5
 | Flag | Default | Description |
 |---|---|---|
 | `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
-| `--proposals` | `Data/proposals.csv` | Input proposals CSV |
+| `--proposals` | repository `Data/proposals.csv` | Input proposals CSV |
 | `--top` | `10` | Maximum candidates printed per acronym |
 | `--acronym` | none (all acronyms) | Restrict the candidate search to a single acronym |
 | `--min-score` | `0.0` | Minimum acronym-similarity score for a candidate to be shown |
-| `--apply-tech-staff` | off (dry run) | Write `research_area='LNCMI Tech Staff'` for the tech-staff bucket (EXPLOIT., *test* and MAINTENANCE acronyms) |
+| `--apply-tech-staff` | off (dry run) | Write `research_area='LNCMI Tech Staff'` for the tech-staff bucket (EXPLOIT., *test* and MAINTENANCE acronyms); requires an explicit `--db` |
 
 ---
 
@@ -215,6 +222,60 @@ python to_duckdb/demos/list_users_unlinked.py --db to_duckdb/test-magnetdb.duckd
 | Flag | Default | Description |
 |---|---|---|
 | `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
+
+---
+
+## list_experiments_ts.py
+
+Prints every `experiments` row's `file` next to the timestamp parsed from it
+(`crud._EXP_FILE_TS`, the pupitre `"YYYY.MM.DD - HH:MM:SS"` pattern), in
+`experiments.id` order; `None` when the filename does not match. Read-only.
+
+```bash
+python to_duckdb/demos/list_experiments_ts.py
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
+
+---
+
+## magnet-assembly-history.py
+
+Prints the assemblies a magnet has been part of, in commissioning order:
+assembly, housing, status, the magnet's window
+(`COALESCE(assembly_magnets.commissioned_at, assemblies.commissioned_at)` →
+the same for `decommissioned_at`) and `n_exp`, the number of experiments of
+the whole assembly. Exits with status 1 if the magnet is unknown. Read-only.
+
+```bash
+python to_duckdb/demos/magnet-assembly-history.py --magnet M10Bitters
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--magnet` | *(required)* | Magnet name (`magnets.name`) |
+| `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
+
+---
+
+## list_proposal_keywords.py
+
+Prints the sorted distinct non-empty values of some `proposals.csv` columns,
+to spot typos and variants before relying on them as enums (e.g. the
+`Supra`/`Supra` exclusion in `users_table_demo.py`). Reads only the CSV, no
+database.
+
+```bash
+python to_duckdb/demos/list_proposal_keywords.py
+python to_duckdb/demos/list_proposal_keywords.py --columns Type
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--proposals` | repository `Data/proposals.csv` | Input proposals CSV |
+| `--columns` | `Type` `Access Mode` `Research Area` | CSV columns to list values for |
 
 ---
 
