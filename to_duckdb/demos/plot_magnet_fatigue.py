@@ -35,45 +35,25 @@ Run from the repository root, e.g.::
 """
 
 import argparse
-import re
 import sys
 from pathlib import Path
 
-import duckdb
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from magnetdb_duckdb.config import DEFAULT_DB  # noqa: E402
-
-_COIL_TYPES = ("helix", "bitter", "supra")
-
-
-def _get_experiment_row(con, experiment_name: str) -> dict | None:
-    row = con.execute(
-        "SELECT id, assembly_name FROM experiments WHERE name = ?",
-        [experiment_name],
-    ).fetchone()
-    if row is None:
-        return None
-    return {"id": row[0], "assembly_name": row[1]}
-
-
-def _get_parts_for_magnet(con, magnet_name: str) -> list[str]:
-    rows = con.execute(
-        """
-        SELECT p.name
-        FROM magnet_parts mp
-        JOIN parts p ON p.name = mp.part_name
-        WHERE mp.magnet_name = ? AND LOWER(p.type) IN ('helix', 'bitter', 'supra')
-        ORDER BY mp.rank NULLS LAST, mp.part_name
-        """,
-        [magnet_name],
-    ).fetchall()
-    return [r[0] for r in rows]
+from magnetdb_duckdb.cli_helpers import (
+    add_db_argument,
+    get_experiment,
+    get_magnet_parts,
+    open_db,
+    sanitize_filename,
+)
+from magnetdb_duckdb.schema import COIL_TYPES
 
 
 def _filter_parts_by_type(con, part_names: list[str]) -> list[str]:
+    """Keep the helix/bitter/supra parts of *part_names*, warning about the others."""
     kept = []
     for name in part_names:
         row = con.execute("SELECT type FROM parts WHERE name = ?", [name]).fetchone()
@@ -81,7 +61,7 @@ def _filter_parts_by_type(con, part_names: list[str]) -> list[str]:
             print(f"[WARN] part {name!r} not found in parts table, skipping")
             continue
         part_type = (row[0] or "").lower()
-        if part_type not in _COIL_TYPES:
+        if part_type not in COIL_TYPES:
             print(f"[WARN] part {name!r} has type {row[0]!r}, not helix/bitter/supra, skipping")
             continue
         kept.append(name)
@@ -89,6 +69,7 @@ def _filter_parts_by_type(con, part_names: list[str]) -> list[str]:
 
 
 def _get_n_cycles(con, experiment_id: int, part_name: str) -> float | None:
+    """Rainflow cycle count of one part in one experiment, or None if not computed."""
     row = con.execute(
         "SELECT n_cycles FROM hoop_stress_fatigue WHERE experiment_id = ? AND part_name = ?",
         [experiment_id, part_name],
@@ -97,6 +78,7 @@ def _get_n_cycles(con, experiment_id: int, part_name: str) -> float | None:
 
 
 def _get_range_histogram(con, experiment_id: int, part_name: str) -> list[tuple[float, float, float]]:
+    """``(range_bin_low, range_bin_high, cycles)`` rows of one part in one experiment [MPa]."""
     return con.execute(
         """
         SELECT range_bin_low, range_bin_high, SUM(count) AS n
@@ -109,17 +91,15 @@ def _get_range_histogram(con, experiment_id: int, part_name: str) -> list[tuple[
     ).fetchall()
 
 
-def _sanitize(name: str) -> str:
-    return re.sub(r"[^A-Za-z0-9_.-]+", "_", name)
-
-
 def _empty_axes(ax, message: str) -> None:
+    """Show *message* in grey on axes that have no data."""
     ax.text(0.5, 0.5, message, ha="center", va="center", transform=ax.transAxes, color="gray")
     ax.set_xticks([])
     ax.set_yticks([])
 
 
 def _save(fig, output_dir: Path, filename: str) -> None:
+    """Save *fig* as *filename* in *output_dir* (created if needed) and close it."""
     fig.tight_layout()
     output_dir.mkdir(parents=True, exist_ok=True)
     output_png = output_dir / filename
@@ -131,6 +111,25 @@ def _save(fig, output_dir: Path, filename: str) -> None:
 def plot_cycles_per_experiment(
     magnet: str, part: str, exp_names: list[str], n_cycles: list[float | None], output_dir: Path,
 ) -> None:
+    """Save a bar chart of a part's cycle count per experiment.
+
+    Parameters
+    ----------
+    magnet : str
+        Magnet name, used in the title and the PNG name.
+    part : str
+        Part name.
+    exp_names : list of str
+        Experiment names, one bar each.
+    n_cycles : list of float or None
+        Cycle count per experiment, None where not computed (drawn as 0).
+    output_dir : :class:`~pathlib.Path`
+        Directory the PNG ``fatigue_cycles_<magnet>_<part>.png`` is saved into.
+
+    Returns
+    -------
+    None
+    """
     fig, ax = plt.subplots(figsize=(max(6, len(exp_names) * 0.8), 5))
     if any(v is not None for v in n_cycles):
         ax.bar(exp_names, [v if v is not None else 0.0 for v in n_cycles])
@@ -141,13 +140,33 @@ def plot_cycles_per_experiment(
     else:
         _empty_axes(ax, "no fatigue data available")
     ax.set_title(f"{magnet} — {part} — cycles per experiment")
-    _save(fig, output_dir, f"fatigue_cycles_{_sanitize(magnet)}_{_sanitize(part)}.png")
+    _save(fig, output_dir, f"fatigue_cycles_{sanitize_filename(magnet)}_{sanitize_filename(part)}.png")
 
 
 def plot_histogram_by_experiment(
     magnet: str, part: str, exp_names: list[str],
     bins_per_exp: dict[str, list[tuple[float, float, float]]], output_dir: Path,
 ) -> None:
+    """Save a grouped bar chart of a part's cycles per stress-range bin and experiment.
+
+    Parameters
+    ----------
+    magnet : str
+        Magnet name, used in the title and the PNG name.
+    part : str
+        Part name.
+    exp_names : list of str
+        Experiment names, one bar per group each.
+    bins_per_exp : dict
+        Experiment name -> ``(range_bin_low, range_bin_high, cycles)`` rows
+        [MPa]; experiments without rows are drawn as 0.
+    output_dir : :class:`~pathlib.Path`
+        Directory the PNG ``fatigue_histogram_<magnet>_<part>.png`` is saved into.
+
+    Returns
+    -------
+    None
+    """
     fig, ax = plt.subplots(figsize=(max(8, len(exp_names) * 1.5), 6))
     all_edges = sorted({(low, high) for rows in bins_per_exp.values() for low, high, _ in rows})
     if all_edges:
@@ -167,12 +186,29 @@ def plot_histogram_by_experiment(
     else:
         _empty_axes(ax, "no fatigue-bin data available")
     ax.set_title(f"{magnet} — {part} — cycle histogram per experiment")
-    _save(fig, output_dir, f"fatigue_histogram_{_sanitize(magnet)}_{_sanitize(part)}.png")
+    _save(fig, output_dir, f"fatigue_histogram_{sanitize_filename(magnet)}_{sanitize_filename(part)}.png")
 
 
 def plot_combined_histogram(
     magnet: str, part: str, bins_per_exp: dict[str, list[tuple[float, float, float]]], output_dir: Path,
 ) -> None:
+    """Save a bar chart of a part's cycles per stress-range bin, summed over experiments.
+
+    Parameters
+    ----------
+    magnet : str
+        Magnet name, used in the title and the PNG name.
+    part : str
+        Part name.
+    bins_per_exp : dict
+        Experiment name -> ``(range_bin_low, range_bin_high, cycles)`` rows [MPa].
+    output_dir : :class:`~pathlib.Path`
+        Directory the PNG ``fatigue_combined_<magnet>_<part>.png`` is saved into.
+
+    Returns
+    -------
+    None
+    """
     fig, ax = plt.subplots(figsize=(8, 5))
     combined: dict[tuple[float, float], float] = {}
     for rows in bins_per_exp.values():
@@ -188,10 +224,27 @@ def plot_combined_histogram(
     else:
         _empty_axes(ax, "no fatigue-bin data available")
     ax.set_title(f"{magnet} — {part} — combined cycle histogram ({len(bins_per_exp)} experiments)")
-    _save(fig, output_dir, f"fatigue_combined_{_sanitize(magnet)}_{_sanitize(part)}.png")
+    _save(fig, output_dir, f"fatigue_combined_{sanitize_filename(magnet)}_{sanitize_filename(part)}.png")
 
 
 def build_table(exp_names: list[str], parts: list[str], n_cycles_map: dict[str, dict[str, float]]) -> pd.DataFrame:
+    """Build the cycle-count table, experiments x parts, with totals.
+
+    Parameters
+    ----------
+    exp_names : list of str
+        Experiment names (rows).
+    parts : list of str
+        Part names (columns).
+    n_cycles_map : dict
+        Experiment name -> part name -> cycle count.
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        One row per experiment plus a ``TOTAL`` row, one column per part
+        plus a ``Total`` column.
+    """
     table = pd.DataFrame(
         [[n_cycles_map[exp_name][part] for part in parts] for exp_name in exp_names],
         index=exp_names, columns=parts, dtype=float,
@@ -203,6 +256,14 @@ def build_table(exp_names: list[str], parts: list[str], n_cycles_map: dict[str, 
 
 
 def main() -> None:
+    """Plot fatigue cycles for the given magnet, parts and experiments, and print the table.
+
+    Returns
+    -------
+    None
+        Exits with status 1 if the database does not exist or if there is no
+        eligible part or experiment.
+    """
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--magnet", required=True, help="Magnet name (magnets.name)")
     parser.add_argument("--experiments", required=True, nargs="+", help="Experiment names (experiments.name)")
@@ -211,29 +272,24 @@ def main() -> None:
         help="Part names (parts.name), restricted to helix/bitter/supra types. "
              "Default: all helix/bitter/supra parts of --magnet.",
     )
-    parser.add_argument("--db", default=DEFAULT_DB, help=f"DuckDB file (default: {DEFAULT_DB})")
+    add_db_argument(parser)
     parser.add_argument("--output-dir", default=".", help="Directory to save PNG figures into (default: .)")
     args = parser.parse_args()
 
-    db_path = Path(args.db)
-    if not db_path.exists():
-        print(f"Error: '{db_path}' does not exist.")
-        sys.exit(1)
-
     output_dir = Path(args.output_dir)
 
-    with duckdb.connect(str(db_path), read_only=True) as con:
+    with open_db(args.db) as con:
         if args.parts:
             parts = _filter_parts_by_type(con, args.parts)
         else:
-            parts = _get_parts_for_magnet(con, args.magnet)
+            parts = get_magnet_parts(con, args.magnet, coil_only=True)
         if not parts:
             print("Error: no eligible helix/bitter/supra parts to analyze.")
             sys.exit(1)
 
         valid_experiments = []
         for name in args.experiments:
-            exp = _get_experiment_row(con, name)
+            exp = get_experiment(con, name)
             if exp is None:
                 print(f"[WARN] experiment {name!r} not found in experiments table, skipping")
                 continue

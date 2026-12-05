@@ -24,47 +24,22 @@ Run from the repository root, e.g.::
 """
 
 import argparse
-import re
-import sys
 from pathlib import Path
 
-import duckdb
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from magnetdb_duckdb.config import DEFAULT_DB  # noqa: E402
-
-
-def _get_experiment_row(con, experiment_name: str) -> dict | None:
-    row = con.execute(
-        """
-        SELECT e.id, e.file, e.assembly_name, a.housing
-        FROM experiments e
-        LEFT JOIN assemblies a ON a.name = e.assembly_name
-        WHERE e.name = ?
-        """,
-        [experiment_name],
-    ).fetchone()
-    if row is None:
-        return None
-    return {"id": row[0], "file": row[1], "assembly_name": row[2], "housing": row[3]}
-
-
-def _get_parts_for_magnet(con, magnet_name: str) -> list[str]:
-    rows = con.execute(
-        """
-        SELECT p.name
-        FROM magnet_parts mp
-        JOIN parts p ON p.name = mp.part_name
-        WHERE mp.magnet_name = ?
-        ORDER BY mp.rank NULLS LAST, mp.part_name
-        """,
-        [magnet_name],
-    ).fetchall()
-    return [r[0] for r in rows]
+from magnetdb_duckdb.cli_helpers import (
+    add_db_argument,
+    get_experiment,
+    get_magnet_parts,
+    open_db,
+    sanitize_filename,
+)
 
 
 def _get_hoop_parquet_path(con, experiment_id: int, db_path: Path) -> Path | None:
+    """Latest recorded hoop-stress Parquet of an experiment, relative paths taken from the DB's folder."""
     row = con.execute(
         """
         SELECT parquet_path
@@ -84,6 +59,7 @@ def _get_hoop_parquet_path(con, experiment_id: int, db_path: Path) -> Path | Non
 
 
 def _load_field_series(exp: dict, experiment_name: str) -> pd.DataFrame | None:
+    """Load ``t`` and ``Field`` [T] from the experiment's pupitre file, or None with a warning."""
     from python_magnetrun.MagnetRun import load_mrun
 
     filename = Path(str(exp["file"])).name
@@ -106,6 +82,7 @@ def _load_field_series(exp: dict, experiment_name: str) -> pd.DataFrame | None:
 
 
 def _load_hoop_series(con, exp: dict, experiment_name: str, db_path: Path, part_names: list[str]) -> pd.DataFrame | None:
+    """Load ``t`` and the parts' hoop stress [MPa] from the recorded Parquet, or None with a warning."""
     pq_path = _get_hoop_parquet_path(con, exp["id"], db_path)
     if pq_path is None:
         print(f"  [WARN] {experiment_name}: no hoop-stress Parquet recorded. Run "
@@ -124,16 +101,35 @@ def _load_hoop_series(con, exp: dict, experiment_name: str, db_path: Path, part_
     return df[["t"] + cols]
 
 
-def _sanitize(name: str) -> str:
-    return re.sub(r"[^A-Za-z0-9_.-]+", "_", name)
-
-
 def plot_experiment(
     con, db_path: Path, magnet_name: str, part_names: list[str],
     experiment_name: str, output_dir: Path,
 ) -> None:
+    """Save one PNG with an experiment's Field (top) and hoop stress (bottom) vs time.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open connection.
+    db_path : :class:`~pathlib.Path`
+        Database file; relative Parquet paths are taken from its folder.
+    magnet_name : str
+        Magnet name, used in the title and the PNG name.
+    part_names : list of str
+        Parts whose hoop-stress columns are plotted.
+    experiment_name : str
+        Experiment name (``experiments.name``).
+    output_dir : :class:`~pathlib.Path`
+        Directory the PNG ``stress_<magnet>_<experiment>.png`` is saved into.
+
+    Returns
+    -------
+    None
+        Missing data is reported as a warning; nothing is saved when neither
+        panel has data.
+    """
     print(f"[{experiment_name}]")
-    exp = _get_experiment_row(con, experiment_name)
+    exp = get_experiment(con, experiment_name)
     if exp is None:
         print(f"  [WARN] {experiment_name}: not found in experiments table, skipping")
         return
@@ -171,36 +167,38 @@ def plot_experiment(
 
     fig.tight_layout()
     output_dir.mkdir(parents=True, exist_ok=True)
-    output_png = output_dir / f"stress_{_sanitize(magnet_name)}_{_sanitize(experiment_name)}.png"
+    output_png = output_dir / f"stress_{sanitize_filename(magnet_name)}_{sanitize_filename(experiment_name)}.png"
     fig.savefig(output_png, dpi=150)
     plt.close(fig)
     print(f"  Plot saved to {output_png}")
 
 
 def main() -> None:
+    """Plot Field and hoop stress for each experiment given on the command line.
+
+    Returns
+    -------
+    None
+        Exits with status 1 if the database does not exist.
+    """
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--magnet", required=True, help="Magnet name (magnets.name)")
     parser.add_argument("--experiments", required=True, nargs="+", help="Experiment names (experiments.name)")
-    parser.add_argument("--db", default=DEFAULT_DB, help=f"DuckDB file (default: {DEFAULT_DB})")
+    add_db_argument(parser)
     parser.add_argument("--output-dir", default=".", help="Directory to save PNG figures into (default: .)")
     args = parser.parse_args()
 
-    db_path = Path(args.db)
-    if not db_path.exists():
-        print(f"Error: '{db_path}' does not exist.")
-        sys.exit(1)
-
     output_dir = Path(args.output_dir)
 
-    with duckdb.connect(str(db_path), read_only=True) as con:
-        part_names = _get_parts_for_magnet(con, args.magnet)
+    with open_db(args.db) as con:
+        part_names = get_magnet_parts(con, args.magnet)
         if not part_names:
             print(f"[WARN] no parts found for magnet {args.magnet!r}; "
                   "hoop-stress panels will be empty for all experiments")
 
         for experiment_name in args.experiments:
             plot_experiment(
-                con, db_path, args.magnet, part_names,
+                con, args.db, args.magnet, part_names,
                 experiment_name, output_dir,
             )
 
