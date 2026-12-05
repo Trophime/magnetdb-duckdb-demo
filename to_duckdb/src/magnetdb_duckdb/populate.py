@@ -219,7 +219,11 @@ def _overview_mode(path: Path, housing: str | None, verbose: bool) -> str | None
     """Operating mode of one Overview file (IH / IB channels of *housing* at the file time), or None."""
     from python_magnetrun import magnetdata
 
-    from magnetdb_duckdb.crud import _overview_current_channels, _parse_overview_filename, infer_operating_mode
+    from magnetdb_duckdb.crud import (
+        _overview_current_channels,
+        _parse_overview_filename,
+        infer_operating_mode,
+    )
 
     try:
         df = magnetdata.load_magnetdata(str(path)).Data["Courants_Alimentations"]

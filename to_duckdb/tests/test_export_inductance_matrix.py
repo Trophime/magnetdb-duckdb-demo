@@ -16,7 +16,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from magnetdb_duckdb.export_inductance_matrix import build_label_rows, export_inductance_matrix, main
+from magnetdb_duckdb.export_inductance_matrix import (
+    build_label_rows,
+    export_inductance_matrix,
+    main,
+)
 from magnetdb_duckdb.schema import ensure_schema
 from tests.test_compute_hoop_stats import _build_hoop_assembly
 

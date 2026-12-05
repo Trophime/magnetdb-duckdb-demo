@@ -11,8 +11,6 @@ re-running is a no-op once every matching name has been backfilled.
 """
 
 import argparse
-import sys
-from pathlib import Path
 
 import duckdb
 

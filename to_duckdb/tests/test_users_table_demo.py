@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from magnetdb_duckdb.crud import insert_assembly
 from demos.users_table_demo import (
     _print_tech_staff_reminder,
     build_users,
@@ -18,6 +17,7 @@ from demos.users_table_demo import (
     load_log,
     update_experiments_ids,
 )
+from magnetdb_duckdb.crud import insert_assembly
 from tests.conftest import ASSEMBLY_DATA
 
 LOG_FIELDS = ["timestamp", "UserCode", "Magnet", "HStart", "HStop"]

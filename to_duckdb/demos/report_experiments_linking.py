@@ -32,7 +32,6 @@ Run from the repository root, e.g.::
 """
 
 import argparse
-import sys
 from datetime import datetime
 from pathlib import Path
 

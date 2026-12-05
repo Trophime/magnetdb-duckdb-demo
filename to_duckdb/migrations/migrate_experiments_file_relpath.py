@@ -9,7 +9,6 @@ not touched by the WHERE clause.
 """
 
 import argparse
-import sys
 from pathlib import Path
 
 import duckdb

@@ -8,7 +8,11 @@ import duckdb
 import pytest
 from python_magnetrun.runetl import PupitreEtlSpec, load_pupitre_etl_spec
 
-from magnetdb_duckdb.etl_spec import build_pupitre_etl_spec, export_pupitre_etl_spec, set_magnet_wiring
+from magnetdb_duckdb.etl_spec import (
+    build_pupitre_etl_spec,
+    export_pupitre_etl_spec,
+    set_magnet_wiring,
+)
 from tests.test_file_context import build_db
 
 PARIS = ZoneInfo("Europe/Paris")

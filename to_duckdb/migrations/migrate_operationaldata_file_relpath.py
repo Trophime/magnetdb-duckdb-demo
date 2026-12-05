@@ -19,7 +19,6 @@ does not fall under --records-base are reported and left untouched.
 """
 
 import argparse
-import sys
 from pathlib import Path
 
 import duckdb

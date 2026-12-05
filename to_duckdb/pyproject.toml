@@ -1,11 +1,10 @@
 # to_duckdb — Python dependencies
 #
-# This is a dependency manifest, not an importable package: to_duckdb's
-# modules (schema.py, crud.py, ...) are imported flatly (`from schema import
-# ...`), via `pythonpath = .` in pytest.ini, not as `to_duckdb.schema`.
-# `packages = []` below tells setuptools not to try to discover/package them.
+# The code is the `magnetdb_duckdb` package (src layout: src/magnetdb_duckdb/),
+# imported as `from magnetdb_duckdb.schema import ...`. Install it in editable
+# mode so tests, demos and scripts import it from any directory:
 #
-# Install with:  pip install .[test,notebook,cli]
+#   uv pip install -e ".[test,notebook,cli]"   (from to_duckdb/)
 #
 # ── magnettools (optional) ─────────────────────────────────────────────────
 # magnettools is a pybind11 C++ extension, needed only by the hoop-stress
@@ -73,12 +72,16 @@ cli = ["duckdb-cli>=1.1.0,<2.0.0"]
 #   bandit -c pyproject.toml -r .     # security
 lint = ["ruff>=0.6.0", "ty>=0.0.1", "bandit[toml]>=1.7.0"]
 
-[tool.setuptools]
-packages = []
+[project.scripts]
+magnetdb = "magnetdb_duckdb.magnetdb:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+src = ["src", "."]
 extend-exclude = ["build", "*.egg-info", "*.ipynb"]
 
 [tool.ruff.lint]
@@ -87,11 +90,11 @@ ignore = ["E501", "W293", "F841"]
 
 [tool.ty.environment]
 python-version = "3.11"
-# Modules import each other flatly (`from schema import ...`); the sibling
-# packages are setuptools editable installs (import-hook finders), which ty
-# cannot follow, so their source trees are listed explicitly.
+# The magnetdb_duckdb package and the sibling packages are setuptools
+# editable installs (import-hook finders), which ty cannot follow, so their
+# source trees are listed explicitly.
 extra-paths = [
-    ".",
+    "src",
     "../python_magnetrun",
     "../python_magnetgeo",
     "../python_magnetcooling",

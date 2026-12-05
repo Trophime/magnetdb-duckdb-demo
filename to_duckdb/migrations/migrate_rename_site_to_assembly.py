@@ -22,7 +22,6 @@ the caller.
 
 import argparse
 import re
-import sys
 import tempfile
 from pathlib import Path
 

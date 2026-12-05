@@ -6,8 +6,8 @@ from datetime import datetime
 
 import pytest
 
-from magnetdb_duckdb.crud import insert_assembly
 from demos.report_experiments_linking import report_clock_drift, report_unlinked_experiments
+from magnetdb_duckdb.crud import insert_assembly
 from tests.conftest import ASSEMBLY_DATA
 
 FROM_TS = datetime(2018, 1, 1)

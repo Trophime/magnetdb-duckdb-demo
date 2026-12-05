@@ -6,9 +6,7 @@ import duckdb
 import pandas as pd
 import pytest
 
-from magnetdb_duckdb import compute_exp_stats
-from magnetdb_duckdb import compute_op_stats
-from magnetdb_duckdb import record_io
+from magnetdb_duckdb import compute_exp_stats, compute_op_stats, record_io
 from magnetdb_duckdb.magnetdb import _add_assembly as add_assembly
 from magnetdb_duckdb.magnetdb import _add_magnet as add_magnet
 from tests.conftest import ASSEMBLY_JSON, MAGNET_JSON
