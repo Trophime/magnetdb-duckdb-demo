@@ -2,7 +2,7 @@
 
 import time
 
-from parallel import parallel_map
+from magnetdb_duckdb.parallel import parallel_map
 
 
 def test_parallel_map_empty_returns_empty_list():

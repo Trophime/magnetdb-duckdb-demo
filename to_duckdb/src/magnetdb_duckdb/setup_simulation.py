@@ -42,7 +42,7 @@ from pathlib import Path
 
 import duckdb
 
-from config import DEFAULT_DB
+from magnetdb_duckdb.config import DEFAULT_DB
 
 SETUP_JSON = "setup.json"
 
@@ -173,7 +173,7 @@ def setup_simulation(
     import python_magnetsetup.setup as magnetsetup
     from python_magnetsetup.config import appenv
 
-    import stress_map
+    from magnetdb_duckdb import stress_map
 
     owns_con = con is None
     if owns_con:

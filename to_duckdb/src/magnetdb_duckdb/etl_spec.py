@@ -24,8 +24,8 @@ from pathlib import Path
 from python_magnetrun.housing_config import HousingConfig
 from python_magnetrun.runetl import PupitreEtlSpec, check_rule, save_pupitre_etl_spec
 
-from crud import _housing_config_dict, _log_operation
-from file_context import PUPITRE_TZ
+from magnetdb_duckdb.crud import _housing_config_dict, _log_operation
+from magnetdb_duckdb.file_context import PUPITRE_TZ
 
 _IDCCT = re.compile(r"Idcct\d+")
 _TAG_NAME = re.compile(r"[a-z]+:[a-z0-9_]+")

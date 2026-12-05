@@ -1,7 +1,7 @@
 """Unit tests for magnet_geometry.py — rebuilding a magnet's geometry from its parts."""
 
-from crud import insert_magnet, insert_magnet_part_row, insert_material, insert_part
-from magnet_geometry import geometry_problem, refresh_geometry_problem
+from magnetdb_duckdb.crud import insert_magnet, insert_magnet_part_row, insert_material, insert_part
+from magnetdb_duckdb.magnet_geometry import geometry_problem, refresh_geometry_problem
 from tests.conftest import MATERIAL_COPPER
 
 SUPRA_GEOMETRY = (

@@ -6,9 +6,9 @@ import json
 import duckdb
 import pytest
 
-import magnetdb
-from magnetdb import _add_magnet as add_magnet
-from magnetdb import _validate_magnet
+from magnetdb_duckdb import magnetdb
+from magnetdb_duckdb.magnetdb import _add_magnet as add_magnet
+from magnetdb_duckdb.magnetdb import _validate_magnet
 from tests.conftest import MAGNET_JSON
 
 # ---------------------------------------------------------------------------

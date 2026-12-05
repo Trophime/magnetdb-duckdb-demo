@@ -21,9 +21,8 @@ geometry YAML → magnettools → stress computation), see:
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from stress_map import main
+from magnetdb_duckdb.stress_map import main
 
 if __name__ == "__main__":
     main()

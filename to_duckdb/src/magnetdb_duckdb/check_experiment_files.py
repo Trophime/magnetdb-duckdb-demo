@@ -38,11 +38,11 @@ from python_magnetrun.magnetdata import load_magnetdata
 from python_magnetrun.runetl import PupitreEtlSpec, prepare_pupitre
 from python_magnetrun.utils.validation import classify_pupitre_header
 
-from config import DEFAULT_DB
-from etl_spec import build_pupitre_etl_spec, replace_record_tags
-from file_context import file_start
-from populate import _RECORDS_BASE, _SRV_SUBDIR
-from schema import ensure_schema
+from magnetdb_duckdb.config import DEFAULT_DB
+from magnetdb_duckdb.etl_spec import build_pupitre_etl_spec, replace_record_tags
+from magnetdb_duckdb.file_context import file_start
+from magnetdb_duckdb.populate import _RECORDS_BASE, _SRV_SUBDIR
+from magnetdb_duckdb.schema import ensure_schema
 
 DEFAULT_RECORDS_BASE = str(_RECORDS_BASE)
 

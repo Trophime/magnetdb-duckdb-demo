@@ -25,9 +25,9 @@ from pathlib import Path
 
 import duckdb
 
-from config import DEFAULT_DB
-from crud import view_experiments
-from populate import FILE_TZ
+from magnetdb_duckdb.config import DEFAULT_DB
+from magnetdb_duckdb.crud import view_experiments
+from magnetdb_duckdb.populate import FILE_TZ
 
 
 def main() -> None:

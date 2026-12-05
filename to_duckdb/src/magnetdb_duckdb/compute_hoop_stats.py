@@ -45,11 +45,11 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from config import DEFAULT_DB
-from crud import _log_operation
-from populate import _RECORDS_BASE as _DEFAULT_RECORDS_BASE
-from populate import _SRV_SUBDIR as _DEFAULT_SRV_SUBDIR
-from schema import ensure_schema
+from magnetdb_duckdb.config import DEFAULT_DB
+from magnetdb_duckdb.crud import _log_operation
+from magnetdb_duckdb.populate import _RECORDS_BASE as _DEFAULT_RECORDS_BASE
+from magnetdb_duckdb.populate import _SRV_SUBDIR as _DEFAULT_SRV_SUBDIR
+from magnetdb_duckdb.schema import ensure_schema
 
 # ---------------------------------------------------------------------------
 # Defaults
@@ -759,7 +759,7 @@ def compute_hoop_stress_history(
     assembly; ``details`` = bin config, processed/skipped counts and the
     experiments in error), with status ``error`` when the run aborts.
     """
-    from stress_map import (
+    from magnetdb_duckdb.stress_map import (
         load_assembly_config_from_duckdb,
         load_magnettools,
         prepare_geometry_directory,

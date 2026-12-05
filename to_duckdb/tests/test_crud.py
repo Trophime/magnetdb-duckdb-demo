@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from crud import (
+from magnetdb_duckdb.crud import (
     _find_assembly_for_timestamp,
     _log_operation,
     _parse_overview_filename,
@@ -48,7 +48,7 @@ from crud import (
     view_operationaldata,
     view_overview_records,
 )
-from populate import FILE_TZ
+from magnetdb_duckdb.populate import FILE_TZ
 from tests.conftest import (
     ASSEMBLY_DATA,
     MAGNET_DATA,
@@ -1241,7 +1241,7 @@ def test_update_part_from_json_leaves_status_and_type_untouched(con):
 def test_update_part_from_json_recomputes_geometry_data_when_geometry_changes(con, monkeypatch):
     insert_material(con, MATERIAL_COPPER, verbose=False)
     insert_part(con, PART_HELIX, verbose=False)
-    monkeypatch.setattr("crud.load_geometry_json", lambda path: '{"__classname__": "Helix"}')
+    monkeypatch.setattr("magnetdb_duckdb.crud.load_geometry_json", lambda path: '{"__classname__": "Helix"}')
     update_part_from_json(con, {"name": "HELIX_01", "geometry": "/new/HELIX_01.yaml"}, verbose=False)
     row = con.execute("SELECT geometry, geometry_data FROM parts WHERE name = 'HELIX_01'").fetchone()
     assert row[0] == "/new/HELIX_01.yaml"
@@ -1252,7 +1252,7 @@ def test_update_part_from_json_uses_explicit_geometry_data_over_recompute(con, m
     insert_material(con, MATERIAL_COPPER, verbose=False)
     insert_part(con, PART_HELIX, verbose=False)
     monkeypatch.setattr(
-        "crud.load_geometry_json",
+        "magnetdb_duckdb.crud.load_geometry_json",
         lambda path: (_ for _ in ()).throw(AssertionError("should not be called")),
     )
     update_part_from_json(
@@ -1323,7 +1323,7 @@ def test_update_part_from_json_refuses_geometry_breaking_a_magnet(con):
 
 
 def test_update_part_from_json_repair_clears_geometry_problem(con):
-    from magnet_geometry import refresh_geometry_problem
+    from magnetdb_duckdb.magnet_geometry import refresh_geometry_problem
 
     add_supras_magnet(con, geometry_data=None)
     assert refresh_geometry_problem(con, "SUP_01")
@@ -1416,7 +1416,7 @@ def test_update_magnet_from_json_leaves_status_type_and_parts_untouched(con_popu
 
 
 def test_update_magnet_from_json_recomputes_geometry_data_when_geometry_changes(con_populated, monkeypatch):
-    monkeypatch.setattr("crud.load_geometry_json", lambda path: '{"__classname__": "Insert"}')
+    monkeypatch.setattr("magnetdb_duckdb.crud.load_geometry_json", lambda path: '{"__classname__": "Insert"}')
     update_magnet_from_json(con_populated, {"name": "MAG_01", "geometry": "/new/MAG_01.yaml"}, verbose=False)
     row = con_populated.execute(
         "SELECT geometry, geometry_data FROM magnets WHERE name = 'MAG_01'"
@@ -2558,7 +2558,7 @@ GR2_IH = ("Courant_GR2", "Courant_GR1")
     ],
 )
 def test_overview_current_channels(housing, t0, expected):
-    from crud import _overview_current_channels
+    from magnetdb_duckdb.crud import _overview_current_channels
 
     assert _overview_current_channels(housing, t0) == expected
 

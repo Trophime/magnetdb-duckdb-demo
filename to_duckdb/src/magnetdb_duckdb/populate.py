@@ -35,7 +35,7 @@ except ImportError:
 import duckdb
 from python_magnetrun.data_dirs import PIGBROTHER_DATA_DIR, PUPITRE_DATA_DIR
 
-from schema import ensure_schema
+from magnetdb_duckdb.schema import ensure_schema
 
 # ---------------------------------------------------------------------------
 # Shared constants
@@ -219,7 +219,7 @@ def _overview_mode(path: Path, housing: str | None, verbose: bool) -> str | None
     """Operating mode of one Overview file (IH / IB channels of *housing* at the file time), or None."""
     from python_magnetrun import magnetdata
 
-    from crud import _overview_current_channels, _parse_overview_filename, infer_operating_mode
+    from magnetdb_duckdb.crud import _overview_current_channels, _parse_overview_filename, infer_operating_mode
 
     try:
         df = magnetdata.load_magnetdata(str(path)).Data["Courants_Alimentations"]
@@ -535,7 +535,7 @@ def find_and_register_pupitre(
         print(f"[SKIP] {housing}/{fpath.name}  (listed in the skip file)")
 
     if matches and not dry_run:
-        from crud import _log_operation
+        from magnetdb_duckdb.crud import _log_operation
 
         with duckdb.connect(db_path) as con:
             ensure_schema(con)
@@ -635,7 +635,7 @@ def find_and_register_tdms(
         matches.extend(found)
 
     if matches and not dry_run:
-        from crud import _log_operation
+        from magnetdb_duckdb.crud import _log_operation
 
         with duckdb.connect(db_path) as con:
             ensure_schema(con)

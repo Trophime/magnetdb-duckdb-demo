@@ -30,8 +30,8 @@ from pathlib import Path
 
 import duckdb
 
-from compute_hoop_stats import build_part_column_map
-from config import DEFAULT_DB
+from magnetdb_duckdb.compute_hoop_stats import build_part_column_map
+from magnetdb_duckdb.config import DEFAULT_DB
 
 # build_part_column_map() column prefix -> magnettools label group
 _PART_GROUPS = {"H": "H", "B": "B", "Supra": "S"}
@@ -196,7 +196,7 @@ def export_inductance_matrix(
         of helix tubes is odd.
     """
     compute_inductance_matrix, pair_tube_inductances = _load_inductances(pair_tubes)
-    from stress_map import (
+    from magnetdb_duckdb.stress_map import (
         load_assembly_config_from_duckdb,
         load_magnettools,
         prepare_geometry_directory,

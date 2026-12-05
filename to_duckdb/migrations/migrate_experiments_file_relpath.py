@@ -14,8 +14,7 @@ from pathlib import Path
 
 import duckdb
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
-from config import DEFAULT_DB
+from magnetdb_duckdb.config import DEFAULT_DB
 
 
 def migrate(db_path: str, dry_run: bool = False) -> None:

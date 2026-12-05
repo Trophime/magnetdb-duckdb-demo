@@ -10,7 +10,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from crud import (
+from magnetdb_duckdb.crud import (
     delete_material,
     exists,
     insert_material,
@@ -18,7 +18,7 @@ from crud import (
     view_material,
     view_materials,
 )
-from schema import ensure_schema
+from magnetdb_duckdb.schema import ensure_schema
 
 # ---------------------------------------------------------------------------
 # Reference JSON files (read-only)

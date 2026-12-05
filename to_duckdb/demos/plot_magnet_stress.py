@@ -32,8 +32,7 @@ import duckdb
 import matplotlib.pyplot as plt
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from config import DEFAULT_DB  # noqa: E402
+from magnetdb_duckdb.config import DEFAULT_DB  # noqa: E402
 
 
 def _get_experiment_row(con, experiment_name: str) -> dict | None:

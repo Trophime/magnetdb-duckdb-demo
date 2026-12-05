@@ -27,8 +27,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from config import DEFAULT_DB, J_TO_MWH  # noqa: E402
+from magnetdb_duckdb.config import DEFAULT_DB, J_TO_MWH  # noqa: E402
 
 
 def _load_experiment_index(con, site: str | None) -> dict[tuple[str, str], int]:

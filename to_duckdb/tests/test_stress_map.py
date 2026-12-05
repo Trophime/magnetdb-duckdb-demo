@@ -7,8 +7,8 @@ import polars as pl
 import pytest
 from python_magnetrun.magnetdata_base import _make_ureg
 
-import stress_map
-from stress_map import (
+from magnetdb_duckdb import stress_map
+from magnetdb_duckdb.stress_map import (
     _assert_current_units,
     _section_index_at_z,
     compute_fatigue,
@@ -215,7 +215,7 @@ def test_load_history_preview_includes_bitter_and_supra_columns(monkeypatch, cap
     monkeypatch.setattr(stress_map, "resolve_pupitre_files", lambda *a, **k: ["fake_file.txt"])
     monkeypatch.setattr(stress_map, "validate_fast_from_pupitre", lambda *a, **k: df)
     monkeypatch.setattr(stress_map, "parse_filename_timestamp", lambda f: None)
-    import compute_hoop_stats
+    from magnetdb_duckdb import compute_hoop_stats
     monkeypatch.setattr(compute_hoop_stats, "resolve_z0_by_type", lambda *a, **k: ([], []))
 
     args = argparse.Namespace(

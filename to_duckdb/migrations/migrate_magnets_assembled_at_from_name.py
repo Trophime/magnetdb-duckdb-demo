@@ -16,10 +16,9 @@ from pathlib import Path
 
 import duckdb
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
-from config import DEFAULT_DB
-from crud import assembled_at_from_name
-from schema import ensure_schema
+from magnetdb_duckdb.config import DEFAULT_DB
+from magnetdb_duckdb.crud import assembled_at_from_name
+from magnetdb_duckdb.schema import ensure_schema
 
 
 def migrate(db_path: str, dry_run: bool = False) -> None:

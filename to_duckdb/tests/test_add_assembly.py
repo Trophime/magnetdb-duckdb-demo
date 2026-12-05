@@ -6,12 +6,12 @@ import json
 import duckdb
 import pytest
 
-import magnetdb
-from crud import update_magnet_status
-from magnetdb import _add_assembly as add_assembly
-from magnetdb import _add_magnet as add_magnet
-from magnetdb import _validate_assembly
-from schema import ensure_schema
+from magnetdb_duckdb import magnetdb
+from magnetdb_duckdb.crud import update_magnet_status
+from magnetdb_duckdb.magnetdb import _add_assembly as add_assembly
+from magnetdb_duckdb.magnetdb import _add_magnet as add_magnet
+from magnetdb_duckdb.magnetdb import _validate_assembly
+from magnetdb_duckdb.schema import ensure_schema
 from tests.conftest import ASSEMBLY_JSON, MAGNET_JSON
 
 # ---------------------------------------------------------------------------

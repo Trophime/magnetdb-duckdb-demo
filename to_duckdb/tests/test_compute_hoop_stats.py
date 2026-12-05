@@ -7,7 +7,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 import pytest
 
-from compute_hoop_stats import (
+from magnetdb_duckdb.compute_hoop_stats import (
     DEFAULT_STRESS_BINS,
     _bin_rainflow_cycles,
     _bin_series,
@@ -28,7 +28,7 @@ from compute_hoop_stats import (
     resolve_z0_by_type,
     save_hoop_parquet,
 )
-from crud import (
+from magnetdb_duckdb.crud import (
     insert_assembly,
     insert_assembly_magnets,
     insert_experiments,
@@ -36,7 +36,7 @@ from crud import (
     insert_magnet_part_row,
     insert_part,
 )
-from schema import ensure_schema
+from magnetdb_duckdb.schema import ensure_schema
 
 # ---------------------------------------------------------------------------
 # bins_to_key / _parse_bins
@@ -519,9 +519,9 @@ def patched_hoop_pipeline(monkeypatch, tmp_path):
     def fake_load_magnettools(config, tempdir, debug=False):
         return "FAKE_MAGNETTOOLS_DATA"
 
-    monkeypatch.setattr("stress_map.load_assembly_config_from_duckdb", fake_load_assembly_config_from_duckdb)
-    monkeypatch.setattr("stress_map.prepare_geometry_directory", fake_prepare_geometry_directory)
-    monkeypatch.setattr("stress_map.load_magnettools", fake_load_magnettools)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.load_assembly_config_from_duckdb", fake_load_assembly_config_from_duckdb)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.prepare_geometry_directory", fake_prepare_geometry_directory)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.load_magnettools", fake_load_magnettools)
     return geom_dir, calls
 
 
@@ -531,7 +531,7 @@ def test_compute_hoop_stress_history_full_run(patched_hoop_pipeline, hoop_db_pat
     def fake_validate(data, exp_file, housing, magnet_type="all", use_mrun=False, assembly=None, z0_h=None, z0_b=None):
         return pd.DataFrame({"t": [0.0, 1.0, 2.0, 3.0], "H1_fast": [10.0, 60.0, 20.0, 80.0]})
 
-    monkeypatch.setattr("stress_map.validate_fast_from_pupitre", fake_validate)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.validate_fast_from_pupitre", fake_validate)
 
     pq_dir = tmp_path / "pq"
     results = compute_hoop_stress_history(
@@ -587,8 +587,8 @@ def test_compute_hoop_stress_history_geometry_prep_failure_aborts(hoop_db_path, 
     def fake_prepare_geometry_directory(assembly_name, config, db_path, geometries_dir=None, con=None):
         raise RuntimeError("geometry boom")
 
-    monkeypatch.setattr("stress_map.load_assembly_config_from_duckdb", fake_load_assembly_config_from_duckdb)
-    monkeypatch.setattr("stress_map.prepare_geometry_directory", fake_prepare_geometry_directory)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.load_assembly_config_from_duckdb", fake_load_assembly_config_from_duckdb)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.prepare_geometry_directory", fake_prepare_geometry_directory)
 
     results = compute_hoop_stress_history("HOOP_ASSEMBLY", hoop_db_path, verbose=False)
 
@@ -601,7 +601,7 @@ def test_compute_hoop_stress_history_skips_already_processed_unless_reprocess(
     def fake_validate(data, exp_file, housing, magnet_type="all", use_mrun=False, assembly=None, z0_h=None, z0_b=None):
         return pd.DataFrame({"t": [0.0, 1.0], "H1_fast": [10.0, 20.0]})
 
-    monkeypatch.setattr("stress_map.validate_fast_from_pupitre", fake_validate)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.validate_fast_from_pupitre", fake_validate)
     pq_dir = str(tmp_path / "pq")
 
     r1 = compute_hoop_stress_history("HOOP_ASSEMBLY", hoop_db_path, parquet_dir=pq_dir, verbose=False)
@@ -629,7 +629,7 @@ def test_compute_hoop_stress_history_dry_run_writes_nothing(
     def fake_validate(*args, **kwargs):
         raise AssertionError("validate_fast_from_pupitre must not run under dry_run")
 
-    monkeypatch.setattr("stress_map.validate_fast_from_pupitre", fake_validate)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.validate_fast_from_pupitre", fake_validate)
     pq_dir = tmp_path / "pq"
 
     results = compute_hoop_stress_history(
@@ -664,7 +664,7 @@ def test_compute_hoop_stress_history_logs_one_row_per_run(
     def fake_validate(data, exp_file, housing, magnet_type="all", use_mrun=False, assembly=None, z0_h=None, z0_b=None):
         return pd.DataFrame({"t": [0.0, 1.0], "H1_fast": [10.0, 20.0]})
 
-    monkeypatch.setattr("stress_map.validate_fast_from_pupitre", fake_validate)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.validate_fast_from_pupitre", fake_validate)
     compute_hoop_stress_history("HOOP_ASSEMBLY", hoop_db_path, parquet_dir=str(tmp_path / "pq"), verbose=False)
 
     rows = _compute_log(hoop_db_path)
@@ -681,8 +681,8 @@ def test_compute_hoop_stress_history_logs_error_row_on_geometry_failure(hoop_db_
     def fake_prepare_geometry_directory(assembly_name, config, db_path, geometries_dir=None, con=None):
         raise RuntimeError("geometry boom")
 
-    monkeypatch.setattr("stress_map.load_assembly_config_from_duckdb", fake_load_assembly_config_from_duckdb)
-    monkeypatch.setattr("stress_map.prepare_geometry_directory", fake_prepare_geometry_directory)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.load_assembly_config_from_duckdb", fake_load_assembly_config_from_duckdb)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.prepare_geometry_directory", fake_prepare_geometry_directory)
     compute_hoop_stress_history("HOOP_ASSEMBLY", hoop_db_path, verbose=False)
 
     rows = _compute_log(hoop_db_path)
@@ -724,7 +724,7 @@ def test_compute_hoop_stress_history_different_bin_config_warns_and_skips(
     patched_hoop_pipeline, hoop_db_path, monkeypatch, tmp_path, capsys
 ):
     """One bin configuration per experiment: other bins without --reprocess are skipped, not mixed in."""
-    monkeypatch.setattr("stress_map.validate_fast_from_pupitre", _fake_validate_returning([[10.0, 20.0]]))
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.validate_fast_from_pupitre", _fake_validate_returning([[10.0, 20.0]]))
     pq_dir = str(tmp_path / "pq")
 
     r1 = compute_hoop_stress_history("HOOP_ASSEMBLY", hoop_db_path, parquet_dir=pq_dir, verbose=False)
@@ -747,7 +747,7 @@ def test_compute_hoop_stress_history_different_bin_config_warns_and_skips(
 def test_compute_hoop_stress_history_different_bins_with_reprocess_replaces(
     patched_hoop_pipeline, hoop_db_path, monkeypatch, tmp_path
 ):
-    monkeypatch.setattr("stress_map.validate_fast_from_pupitre", _fake_validate_returning([[10.0, 20.0]]))
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.validate_fast_from_pupitre", _fake_validate_returning([[10.0, 20.0]]))
     pq_dir = str(tmp_path / "pq")
     new_bins = [(0.0, 50.0), (50.0, 150.0)]
 
@@ -768,7 +768,7 @@ def test_compute_hoop_stress_history_reprocess_drops_rows_of_emptied_bins(
 ):
     """Same bins, --reprocess: a bin that held samples before but is empty now must not keep its old row."""
     monkeypatch.setattr(
-        "stress_map.validate_fast_from_pupitre",
+        "magnetdb_duckdb.stress_map.validate_fast_from_pupitre",
         _fake_validate_returning([[10.0, 150.0, 20.0], [10.0, 20.0, 30.0]]),
     )
     pq_dir = str(tmp_path / "pq")
@@ -785,7 +785,7 @@ def test_compute_hoop_stress_history_reprocess_drops_rows_of_emptied_bins(
 def test_compute_hoop_stress_history_recomputes_stale_and_clears_mark(
     patched_hoop_pipeline, hoop_db_path, monkeypatch, tmp_path
 ):
-    monkeypatch.setattr("stress_map.validate_fast_from_pupitre", _fake_validate_returning([[10.0, 20.0]]))
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.validate_fast_from_pupitre", _fake_validate_returning([[10.0, 20.0]]))
     pq_dir = str(tmp_path / "pq")
     compute_hoop_stress_history("HOOP_ASSEMBLY", hoop_db_path, parquet_dir=pq_dir, verbose=False)
 
@@ -827,7 +827,7 @@ def test_compute_hoop_stress_history_continues_after_one_experiment_errors(
             raise RuntimeError("boom")
         return pd.DataFrame({"t": [0.0, 1.0], "H1_fast": [10.0, 20.0]})
 
-    monkeypatch.setattr("stress_map.validate_fast_from_pupitre", fake_validate)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.validate_fast_from_pupitre", fake_validate)
 
     results = compute_hoop_stress_history(
         "HOOP_ASSEMBLY", hoop_db_path, parquet_dir=str(tmp_path / "pq"), verbose=False,
@@ -850,7 +850,7 @@ def test_compute_hoop_stress_history_skips_experiment_with_no_hoop_columns(
     def fake_validate(data, exp_file, housing, magnet_type="all", use_mrun=False, assembly=None, z0_h=None, z0_b=None):
         return pd.DataFrame({"t": [0.0, 1.0], "IH": [100.0, 200.0]})
 
-    monkeypatch.setattr("stress_map.validate_fast_from_pupitre", fake_validate)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.validate_fast_from_pupitre", fake_validate)
 
     results = compute_hoop_stress_history(
         "HOOP_ASSEMBLY", hoop_db_path, parquet_dir=str(tmp_path / "pq"), verbose=False,

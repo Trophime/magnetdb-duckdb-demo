@@ -6,9 +6,9 @@ from datetime import date
 import duckdb
 import pytest
 
-import suggest_rings
-from schema import ensure_schema
-from suggest_rings import (
+from magnetdb_duckdb import suggest_rings
+from magnetdb_duckdb.schema import ensure_schema
+from magnetdb_duckdb.suggest_rings import (
     Lifetime,
     RingInfo,
     Slot,

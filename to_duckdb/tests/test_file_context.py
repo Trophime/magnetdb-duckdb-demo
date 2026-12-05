@@ -6,9 +6,9 @@ from zoneinfo import ZoneInfo
 import duckdb
 import pytest
 
-from crud import insert_housing_config_from_magnetrun
-from file_context import resolve_file_context
-from schema import ensure_schema
+from magnetdb_duckdb.crud import insert_housing_config_from_magnetrun
+from magnetdb_duckdb.file_context import resolve_file_context
+from magnetdb_duckdb.schema import ensure_schema
 
 PARIS = ZoneInfo("Europe/Paris")
 

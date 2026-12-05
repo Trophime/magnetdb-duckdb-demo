@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from etl_spec import (
+from magnetdb_duckdb.etl_spec import (
     CHANNEL_TAG,
     add_rule,
     add_tag,
@@ -340,7 +340,7 @@ def test_record_tags_replaced(con):
 
 
 def _run(monkeypatch, *argv):
-    import magnetdb
+    from magnetdb_duckdb import magnetdb
 
     monkeypatch.setattr(sys, "argv", ["magnetdb", *argv])
     magnetdb.main()

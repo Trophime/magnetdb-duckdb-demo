@@ -12,7 +12,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from crud import (
+from magnetdb_duckdb.crud import (
     _derive_housing_config_dict,
     _housing_config_data_from_magnetrun,
     export_housing_config_json,
@@ -21,7 +21,7 @@ from crud import (
     sync_housing_config_from_magnetrun,
     view_housing_config,
 )
-from schema import ensure_schema
+from magnetdb_duckdb.schema import ensure_schema
 
 # ---------------------------------------------------------------------------
 # Reference JSON files (read-only)

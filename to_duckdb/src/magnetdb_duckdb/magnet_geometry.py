@@ -16,8 +16,8 @@ import json
 import logging
 from contextlib import contextmanager
 
-from crud import _log_operation
-from enums import MagnetType, PartType
+from magnetdb_duckdb.crud import _log_operation
+from magnetdb_duckdb.enums import MagnetType, PartType
 
 _VALID_MAGNET_TYPES = {t.value for t in MagnetType}
 

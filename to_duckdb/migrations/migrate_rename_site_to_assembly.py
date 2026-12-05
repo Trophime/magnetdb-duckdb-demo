@@ -28,8 +28,7 @@ from pathlib import Path
 
 import duckdb
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
-from config import DEFAULT_DB
+from magnetdb_duckdb.config import DEFAULT_DB
 
 RENAMES: list[tuple[str, str]] = [
     (r"\bsite_magnets\b", "assembly_magnets"),

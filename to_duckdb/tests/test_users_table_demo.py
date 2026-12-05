@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from crud import insert_assembly
+from magnetdb_duckdb.crud import insert_assembly
 from demos.users_table_demo import (
     _print_tech_staff_reminder,
     build_users,

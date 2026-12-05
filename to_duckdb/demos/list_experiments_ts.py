@@ -18,9 +18,8 @@ from pathlib import Path
 
 import duckdb
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from config import DEFAULT_DB  # noqa: E402
-from crud import _EXP_FILE_TS  # noqa: E402
+from magnetdb_duckdb.config import DEFAULT_DB  # noqa: E402
+from magnetdb_duckdb.crud import _EXP_FILE_TS  # noqa: E402
 
 
 def main() -> None:

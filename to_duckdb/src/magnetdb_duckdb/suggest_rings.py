@@ -38,7 +38,7 @@ from pathlib import Path
 import duckdb
 import yaml
 
-from config import DEFAULT_DB
+from magnetdb_duckdb.config import DEFAULT_DB
 
 EXCLUDED_HOLDERS = ("M25032101",)
 DEFAULT_TOLERANCE = 0.1

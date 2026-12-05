@@ -6,7 +6,7 @@ Import ``SCHEMA_SQL`` or call ``ensure_schema(con)`` from any module that
 needs to create or migrate the database.
 """
 
-from enums import PartType
+from magnetdb_duckdb.enums import PartType
 
 COIL_TYPES: frozenset[str] = frozenset(
     {PartType.HELIX.value, PartType.BITTER.value, PartType.SUPRA.value}

@@ -39,8 +39,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from crud import _EXP_FILE_TS  # noqa: E402
+from magnetdb_duckdb.crud import _EXP_FILE_TS  # noqa: E402
 
 DRIFT_WINDOW_MIN = 90
 

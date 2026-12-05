@@ -14,9 +14,9 @@ from pathlib import Path
 import duckdb
 import pytest
 
-import setup_simulation as ss
-from schema import ensure_schema
-from setup_simulation import _parse_current, main, setup_simulation
+from magnetdb_duckdb import setup_simulation as ss
+from magnetdb_duckdb.schema import ensure_schema
+from magnetdb_duckdb.setup_simulation import _parse_current, main, setup_simulation
 from tests.test_compute_hoop_stats import _build_hoop_assembly
 
 # HOOP_ASSEMBLY: MAG_NEW (insert), MAG_OLD (insert), MAG_B (bitters)
@@ -81,8 +81,8 @@ def fake_chain(monkeypatch, tmp_path):
         yamlfile = confdata["geom"] if "geom" in confdata else f"{confdata['name']}.yaml"
         return (yamlfile, f"{base}.cfg", f"{base}.json", "x-Axi.xao", "x-Axi.msh", ["./R.csv"])
 
-    monkeypatch.setattr("stress_map.load_assembly_config_from_duckdb", fake_load)
-    monkeypatch.setattr("stress_map.prepare_geometry_directory", fake_prepare)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.load_assembly_config_from_duckdb", fake_load)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.prepare_geometry_directory", fake_prepare)
     monkeypatch.setattr(ss, "_assembly_magnet_order", fake_order)
     monkeypatch.setattr("python_magnetsetup.setup.setup", fake_setup)
     return state
@@ -342,7 +342,7 @@ LATEST_DB = _latest_db()
 
 @pytest.mark.skipif(LATEST_DB is None, reason="no magnetdb-*.duckdb in to_duckdb/")
 def test_real_insert_setup_on_latest_db(tmp_path):
-    from stress_map import load_assembly_config_from_duckdb
+    from magnetdb_duckdb.stress_map import load_assembly_config_from_duckdb
 
     wd = tmp_path / "wd"
     state = setup_simulation("M9_A230801_00", wd, {"M23072801": 31000.0},
@@ -363,7 +363,7 @@ def test_real_insert_setup_on_latest_db(tmp_path):
 
 @pytest.mark.skipif(LATEST_DB is None, reason="no magnetdb-*.duckdb in to_duckdb/")
 def test_real_bitters_setup_keeps_every_part(tmp_path):
-    from stress_map import load_assembly_config_from_duckdb
+    from magnetdb_duckdb.stress_map import load_assembly_config_from_duckdb
 
     wd = tmp_path / "wd"
     state = setup_simulation("M9_A230801_00", wd, {"M9Bitters-newBi08": 33000.0},

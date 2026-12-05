@@ -49,10 +49,10 @@ from python_magnetrun.runetl import prepareData
 from python_magnetrun.utils.timestamps import parse_filename_timestamp
 from python_magnetsetup.config import appenv
 
-from config import DEFAULT_DB
-from enums import MagnetType, PartType
-from populate import _RECORDS_BASE as _DEFAULT_RECORDS_BASE
-from populate import _SRV_SUBDIR as _DEFAULT_SRV_SUBDIR
+from magnetdb_duckdb.config import DEFAULT_DB
+from magnetdb_duckdb.enums import MagnetType, PartType
+from magnetdb_duckdb.populate import _RECORDS_BASE as _DEFAULT_RECORDS_BASE
+from magnetdb_duckdb.populate import _SRV_SUBDIR as _DEFAULT_SRV_SUBDIR
 
 # magnettools (also imported by python_magnetsetup.ana) is optional: only the
 # hoop-stress computations need it, and load_magnettools() checks for it.
@@ -1674,7 +1674,7 @@ def _load_history(args: argparse.Namespace, data: tuple, housing: str) -> pd.Dat
             "Check that assemblies.housing is set in the DB."
         )
 
-    from compute_hoop_stats import resolve_z0_by_type
+    from magnetdb_duckdb.compute_hoop_stats import resolve_z0_by_type
 
     records_base = getattr(args, "records_base", "")
     srv_subdir   = getattr(args, "srv_subdir", _DEFAULT_SRV_SUBDIR)

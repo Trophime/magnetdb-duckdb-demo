@@ -8,7 +8,7 @@ import duckdb
 import pytest
 from python_magnetrun.runetl import PupitreEtlSpec, load_pupitre_etl_spec
 
-from etl_spec import build_pupitre_etl_spec, export_pupitre_etl_spec, set_magnet_wiring
+from magnetdb_duckdb.etl_spec import build_pupitre_etl_spec, export_pupitre_etl_spec, set_magnet_wiring
 from tests.test_file_context import build_db
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -151,7 +151,7 @@ def test_same_magnet_in_m9_and_m10(con):
 
 def test_etl_cli_export(tmp_path, monkeypatch, capsys):
     """`magnetdb.py etl export` on a DuckDB file writes the spec files."""
-    import magnetdb
+    from magnetdb_duckdb import magnetdb
 
     db = tmp_path / "test.duckdb"
     build_db(str(db)).close()

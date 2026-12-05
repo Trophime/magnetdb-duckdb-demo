@@ -6,9 +6,9 @@ from datetime import datetime
 import duckdb
 import pytest
 
-from magnetdb import _add_assembly as add_assembly
-from magnetdb import _add_magnet as add_magnet
-from magnetdb import main
+from magnetdb_duckdb.magnetdb import _add_assembly as add_assembly
+from magnetdb_duckdb.magnetdb import _add_magnet as add_magnet
+from magnetdb_duckdb.magnetdb import main
 from tests.conftest import ASSEMBLY_JSON, MAGNET_JSON
 
 # ---------------------------------------------------------------------------
@@ -728,7 +728,7 @@ def test_cli_populate_overview_records_logs_operation_log_row(tmp_path, monkeypa
             sources=FileSet(overview=[str(path)]),
         )
 
-    monkeypatch.setattr("magnetdb._tdms_find_and_register", fake_find_and_register)
+    monkeypatch.setattr("magnetdb_duckdb.magnetdb._tdms_find_and_register", fake_find_and_register)
     monkeypatch.setattr(
         "python_magnetrun.analysis.processing.process_overview_file", fake_process_overview_file
     )
@@ -779,7 +779,7 @@ def test_cli_populate_overview_records_from_archive_writes_thin_row(tmp_path, mo
             ),
         )
 
-    monkeypatch.setattr("magnetdb._tdms_find_and_register", fake_find_and_register)
+    monkeypatch.setattr("magnetdb_duckdb.magnetdb._tdms_find_and_register", fake_find_and_register)
     monkeypatch.setattr(
         "python_magnetrun.analysis.processing.process_archive_file", fake_process_archive_file
     )
@@ -806,7 +806,7 @@ def test_cli_populate_overview_records_from_archive_skips_already_covered(tmp_pa
     (e.g. a genuine Overview-anchored session) should be skipped, not duplicated."""
     db = _db_with_assembly(tmp_path)  # ASSEMBLY_JSON_01, housing M10, commissioned 2025-01-01
 
-    from schema import ensure_schema
+    from magnetdb_duckdb.schema import ensure_schema
 
     with duckdb.connect(str(db)) as con:
         ensure_schema(con)
@@ -829,7 +829,7 @@ def test_cli_populate_overview_records_from_archive_skips_already_covered(tmp_pa
             "process_archive_file should not be called for an already-covered archive file"
         )
 
-    monkeypatch.setattr("magnetdb._tdms_find_and_register", fake_find_and_register)
+    monkeypatch.setattr("magnetdb_duckdb.magnetdb._tdms_find_and_register", fake_find_and_register)
     monkeypatch.setattr(
         "python_magnetrun.analysis.processing.process_archive_file", fake_process_archive_file
     )
@@ -1057,7 +1057,7 @@ def test_cli_populate_overview_records_from_archive_logs_operation_log_row(tmp_p
             sources=FileSet(archive=[path]),
         )
 
-    monkeypatch.setattr("magnetdb._tdms_find_and_register", fake_find_and_register)
+    monkeypatch.setattr("magnetdb_duckdb.magnetdb._tdms_find_and_register", fake_find_and_register)
     monkeypatch.setattr(
         "python_magnetrun.analysis.processing.process_archive_file", fake_process_archive_file
     )
@@ -1251,7 +1251,7 @@ _NOT_APPLICABLE_SUBCOMMANDS = {("db", "delete")}  # removes the DB, log included
 
 
 def test_every_subcommand_has_a_logging_decision():
-    import magnetdb
+    from magnetdb_duckdb import magnetdb
 
     decided = _LOGGED_SUBCOMMANDS | _READ_ONLY_SUBCOMMANDS | _NOT_APPLICABLE_SUBCOMMANDS
     assert set(magnetdb._DISPATCH) == decided

@@ -2,7 +2,7 @@
 
 import pytest
 
-from crud import (
+from magnetdb_duckdb.crud import (
     insert_assembly,
     insert_assembly_magnets,
     insert_experiments,
@@ -11,7 +11,7 @@ from crud import (
     insert_material,
     insert_part,
 )
-from impact import (
+from magnetdb_duckdb.impact import (
     affected_assemblies,
     decommission_report,
     find_hoop_stale_impact,

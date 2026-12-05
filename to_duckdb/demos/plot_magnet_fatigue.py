@@ -44,8 +44,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from config import DEFAULT_DB  # noqa: E402
+from magnetdb_duckdb.config import DEFAULT_DB  # noqa: E402
 
 _COIL_TYPES = ("helix", "bitter", "supra")
 

@@ -5,7 +5,7 @@ Shared fixtures and test-data constants for the to_duckdb test suite.
 import duckdb
 import pytest
 
-from schema import ensure_schema
+from magnetdb_duckdb.schema import ensure_schema
 
 # ---------------------------------------------------------------------------
 # Minimal, self-consistent test data
@@ -139,7 +139,7 @@ def con():
 @pytest.fixture
 def con_populated(con):
     """Connection with two materials, two parts, one magnet, and one assembly pre-loaded."""
-    from crud import (
+    from magnetdb_duckdb.crud import (
         insert_assembly,
         insert_magnet,
         insert_magnet_part_row,

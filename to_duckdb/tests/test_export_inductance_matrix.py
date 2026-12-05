@@ -16,8 +16,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from export_inductance_matrix import build_label_rows, export_inductance_matrix, main
-from schema import ensure_schema
+from magnetdb_duckdb.export_inductance_matrix import build_label_rows, export_inductance_matrix, main
+from magnetdb_duckdb.schema import ensure_schema
 from tests.test_compute_hoop_stats import _build_hoop_assembly
 
 # HOOP_ASSEMBLY: H1_fast = H_NEW (MAG_NEW), B1_fast = B_ONE (MAG_B), H2_fast = H_OLD (MAG_OLD)
@@ -100,9 +100,9 @@ def fake_pipeline(monkeypatch, tmp_path):
         calls.append("load_magnettools")
         return ["tube1", "tube2"], ["h1", "h2"], [], ["bitter1"], [], []
 
-    monkeypatch.setattr("stress_map.load_assembly_config_from_duckdb", fake_load_assembly_config_from_duckdb)
-    monkeypatch.setattr("stress_map.prepare_geometry_directory", fake_prepare_geometry_directory)
-    monkeypatch.setattr("stress_map.load_magnettools", fake_load_magnettools)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.load_assembly_config_from_duckdb", fake_load_assembly_config_from_duckdb)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.prepare_geometry_directory", fake_prepare_geometry_directory)
+    monkeypatch.setattr("magnetdb_duckdb.stress_map.load_magnettools", fake_load_magnettools)
     return geom_dir, calls
 
 

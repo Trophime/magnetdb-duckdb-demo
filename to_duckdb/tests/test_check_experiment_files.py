@@ -4,9 +4,9 @@ import json
 
 import duckdb
 
-import check_experiment_files
-from magnetdb import _add_assembly as add_assembly
-from magnetdb import _add_magnet as add_magnet
+from magnetdb_duckdb import check_experiment_files
+from magnetdb_duckdb.magnetdb import _add_assembly as add_assembly
+from magnetdb_duckdb.magnetdb import _add_magnet as add_magnet
 from tests.conftest import ASSEMBLY_JSON, MAGNET_JSON
 
 ASSEMBLY = ASSEMBLY_JSON["name"]
@@ -116,7 +116,7 @@ TAG = "check:field_offset"
 
 
 def _etl_setup(tmp_path):
-    from etl_spec import add_rule, add_tag
+    from magnetdb_duckdb.etl_spec import add_rule, add_tag
 
     db, records = _setup(tmp_path)
     with duckdb.connect(str(db)) as con:
@@ -191,7 +191,7 @@ def test_etl_failed_rules_tag_the_file(tmp_path):
 
 
 def test_etl_recheck_replaces_tags(tmp_path):
-    from etl_spec import add_rule
+    from magnetdb_duckdb.etl_spec import add_rule
 
     db, records = _etl_setup(tmp_path)
     check_experiment_files.check_experiments_etl(str(db), records_base=str(records), verbose=False)

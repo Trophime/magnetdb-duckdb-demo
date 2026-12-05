@@ -22,7 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from populate import as_aware, parse_pupitre_file_ts
+from magnetdb_duckdb.populate import as_aware, parse_pupitre_file_ts
 
 # Source columns read by the hoop-stress computation, per table. A change to
 # any of them makes the stored hoop_stress_* rows of the affected assemblies

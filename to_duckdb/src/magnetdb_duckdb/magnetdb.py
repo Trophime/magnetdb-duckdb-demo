@@ -111,9 +111,9 @@ except ImportError:
 
 import duckdb
 
-from checks import print_check_report, run_checks
-from config import DEFAULT_DB
-from crud import (
+from magnetdb_duckdb.checks import print_check_report, run_checks
+from magnetdb_duckdb.config import DEFAULT_DB
+from magnetdb_duckdb.crud import (
     _log_operation,
     _resolve_source_path,
     build_overview_records_from_operationaldata,
@@ -165,32 +165,32 @@ from crud import (
     view_part,
     view_parts,
 )
-from magnet_geometry import refresh_geometry_problem
-from populate import (
+from magnetdb_duckdb.magnet_geometry import refresh_geometry_problem
+from magnetdb_duckdb.populate import (
     _PBSURV as _DEFAULT_PBSURV,
 )
-from populate import (
+from magnetdb_duckdb.populate import (
     _RECORDS_BASE as _DEFAULT_RECORDS_BASE,
 )
-from populate import (
+from magnetdb_duckdb.populate import (
     _SRV_SUBDIR as _DEFAULT_SRV_SUBDIR,
 )
-from populate import (
+from magnetdb_duckdb.populate import (
     ALL_POPULATE_TYPES,
     fill_operationaldata_metadata,
     load_pupitre_skip_list,
     split_skipped,
 )
-from populate import (
+from magnetdb_duckdb.populate import (
     find_and_register_pupitre as _pupitre_find_and_register,
 )
-from populate import (
+from magnetdb_duckdb.populate import (
     find_and_register_tdms as _tdms_find_and_register,
 )
-from populate import (
+from magnetdb_duckdb.populate import (
     load_assembly as _load_assembly,
 )
-from schema import COIL_TYPES, ensure_schema
+from magnetdb_duckdb.schema import COIL_TYPES, ensure_schema
 
 # ---------------------------------------------------------------------------
 # list handler
@@ -1202,7 +1202,7 @@ def cmd_housing_view(args) -> None:
         sys.exit(1)
     at = None
     if args.at:
-        from file_context import PUPITRE_TZ
+        from magnetdb_duckdb.file_context import PUPITRE_TZ
 
         at = datetime.fromisoformat(args.at)
         if at.utcoffset() is None:
@@ -1215,7 +1215,7 @@ def cmd_housing_view(args) -> None:
 
 
 def cmd_housing_sync(args) -> None:
-    from crud import sync_housing_config_from_magnetrun
+    from magnetdb_duckdb.crud import sync_housing_config_from_magnetrun
 
     with duckdb.connect(str(_existing_db(args)), read_only=args.dry_run) as con:
         if not args.dry_run:
@@ -1236,8 +1236,8 @@ def cmd_housing_sync(args) -> None:
 
 def _etl_time(con, args):
     """Return the time selecting the spec: --at (no offset = Europe/Paris), --version, or default."""
-    from etl_spec import spec_time
-    from file_context import PUPITRE_TZ
+    from magnetdb_duckdb.etl_spec import spec_time
+    from magnetdb_duckdb.file_context import PUPITRE_TZ
 
     if args.at:
         when = datetime.fromisoformat(args.at)
@@ -1254,7 +1254,7 @@ def _existing_db(args) -> Path:
 
 
 def cmd_etl_set_magnet(args) -> None:
-    from etl_spec import set_magnet_wiring
+    from magnetdb_duckdb.etl_spec import set_magnet_wiring
 
     wiring = json.loads(Path(args.wiring_json).read_text(encoding="utf-8"))
     with duckdb.connect(str(_existing_db(args))) as con:
@@ -1263,7 +1263,7 @@ def cmd_etl_set_magnet(args) -> None:
 
 
 def cmd_etl_show(args) -> None:
-    from etl_spec import build_pupitre_etl_spec
+    from magnetdb_duckdb.etl_spec import build_pupitre_etl_spec
 
     with duckdb.connect(str(_existing_db(args)), read_only=True) as con:
         spec = build_pupitre_etl_spec(con, args.assembly, _etl_time(con, args))
@@ -1271,7 +1271,7 @@ def cmd_etl_show(args) -> None:
 
 
 def cmd_etl_export(args) -> None:
-    from etl_spec import export_pupitre_etl_spec
+    from magnetdb_duckdb.etl_spec import export_pupitre_etl_spec
 
     with duckdb.connect(str(_existing_db(args)), read_only=True) as con:
         at = _etl_time(con, args) if args.at else None
@@ -1287,7 +1287,7 @@ def _checks_counts(counts: dict) -> str:
 
 
 def cmd_etl_import(args) -> None:
-    from etl_spec import import_pupitre_checks
+    from magnetdb_duckdb.etl_spec import import_pupitre_checks
 
     checks = json.loads(Path(args.file).read_text(encoding="utf-8"))
     with duckdb.connect(str(_existing_db(args))) as con:
@@ -1298,7 +1298,7 @@ def cmd_etl_import(args) -> None:
 
 
 def cmd_etl_dump(args) -> None:
-    from etl_spec import dump_pupitre_checks
+    from magnetdb_duckdb.etl_spec import dump_pupitre_checks
 
     with duckdb.connect(str(_existing_db(args)), read_only=True) as con:
         checks = dump_pupitre_checks(con)
@@ -1314,7 +1314,7 @@ def cmd_etl_dump(args) -> None:
 
 
 def cmd_tag_add(args) -> None:
-    from etl_spec import add_tag
+    from magnetdb_duckdb.etl_spec import add_tag
 
     with duckdb.connect(str(_existing_db(args))) as con:
         ensure_schema(con)
@@ -1323,7 +1323,7 @@ def cmd_tag_add(args) -> None:
 
 
 def cmd_tag_update(args) -> None:
-    from etl_spec import update_tag
+    from magnetdb_duckdb.etl_spec import update_tag
 
     with duckdb.connect(str(_existing_db(args))) as con:
         ensure_schema(con)
@@ -1334,7 +1334,7 @@ def cmd_tag_update(args) -> None:
 
 
 def cmd_tag_remove(args) -> None:
-    from etl_spec import remove_tag
+    from magnetdb_duckdb.etl_spec import remove_tag
 
     with duckdb.connect(str(_existing_db(args))) as con:
         ensure_schema(con)
@@ -1343,7 +1343,7 @@ def cmd_tag_remove(args) -> None:
 
 
 def cmd_tag_list(args) -> None:
-    from etl_spec import list_tags
+    from magnetdb_duckdb.etl_spec import list_tags
 
     with duckdb.connect(str(_existing_db(args)), read_only=True) as con:
         tags = list_tags(con)
@@ -1359,7 +1359,7 @@ def _rule_scope_kwargs(args) -> dict:
 
 
 def cmd_rule_add(args) -> None:
-    from etl_spec import add_rule
+    from magnetdb_duckdb.etl_spec import add_rule
 
     with duckdb.connect(str(_existing_db(args))) as con:
         ensure_schema(con)
@@ -1371,7 +1371,7 @@ def cmd_rule_add(args) -> None:
 
 
 def cmd_rule_remove(args) -> None:
-    from etl_spec import remove_rule
+    from magnetdb_duckdb.etl_spec import remove_rule
 
     with duckdb.connect(str(_existing_db(args))) as con:
         ensure_schema(con)
@@ -1380,7 +1380,7 @@ def cmd_rule_remove(args) -> None:
 
 
 def cmd_rule_show(args) -> None:
-    from etl_spec import list_rules
+    from magnetdb_duckdb.etl_spec import list_rules
 
     with duckdb.connect(str(_existing_db(args)), read_only=True) as con:
         rules = list_rules(con, housing=args.housing, assembly=args.assembly)
@@ -1994,7 +1994,7 @@ def cmd_populate_overview_records_from_archive(args) -> None:
 
 
 def cmd_hoop_stress_compute(args) -> None:
-    from compute_hoop_stats import (
+    from magnetdb_duckdb.compute_hoop_stats import (
         DEFAULT_STRESS_BINS,
         _parse_bins,
         compute_hoop_stress_history,
@@ -2033,7 +2033,7 @@ def cmd_hoop_stress_compute(args) -> None:
 
 
 def cmd_hoop_stress_barchart(args) -> None:
-    from stress_map import cmd_barchart
+    from magnetdb_duckdb.stress_map import cmd_barchart
     cmd_barchart(args)
 
 
@@ -2045,25 +2045,25 @@ def _inject_pupitre_datadir(args) -> None:
 
 
 def cmd_hoop_stress_history(args) -> None:
-    from stress_map import cmd_history
+    from magnetdb_duckdb.stress_map import cmd_history
     _inject_pupitre_datadir(args)
     cmd_history(args)
 
 
 def cmd_hoop_stress_stats(args) -> None:
-    from stress_map import cmd_stats
+    from magnetdb_duckdb.stress_map import cmd_stats
     _inject_pupitre_datadir(args)
     cmd_stats(args)
 
 
 def cmd_hoop_stress_fatigue(args) -> None:
-    from stress_map import cmd_fatigue
+    from magnetdb_duckdb.stress_map import cmd_fatigue
     _inject_pupitre_datadir(args)
     cmd_fatigue(args)
 
 
 def cmd_hoop_stress_part_history(args) -> None:
-    from compute_hoop_stats import build_part_history_series, part_history_stats
+    from magnetdb_duckdb.compute_hoop_stats import build_part_history_series, part_history_stats
 
     db_path = args.db
     if not Path(db_path).exists():

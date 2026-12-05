@@ -8,10 +8,10 @@ import pytest
 from pint import DimensionalityError
 from python_magnetrun.magnetdata_base import _make_ureg
 
-from compute_exp_stats import compute_scalars as compute_exp_scalars
-from compute_exp_stats import load_file as load_exp_file
-from compute_op_stats import compute_scalars as compute_op_scalars
-from compute_op_stats import load_file as load_op_file
+from magnetdb_duckdb.compute_exp_stats import compute_scalars as compute_exp_scalars
+from magnetdb_duckdb.compute_exp_stats import load_file as load_exp_file
+from magnetdb_duckdb.compute_op_stats import compute_scalars as compute_op_scalars
+from magnetdb_duckdb.compute_op_stats import load_file as load_op_file
 
 _SCALAR_FNS = [compute_exp_scalars, compute_op_scalars]
 _LOAD_FNS = [load_exp_file, load_op_file]
@@ -74,7 +74,7 @@ def test_op_scalars_skip_teb_and_bp_when_absent():
 
 
 def test_op_scalar_units_for_teb_and_bp():
-    from config import SCALAR_CHANNEL_UNITS
+    from magnetdb_duckdb.config import SCALAR_CHANNEL_UNITS
 
     assert SCALAR_CHANNEL_UNITS["teb_mean"] == "degC"
     assert SCALAR_CHANNEL_UNITS["bp_mean"] == "bar"
@@ -175,9 +175,9 @@ def test_load_file_reraises_io_error_while_reading(load_file, tmp_path, monkeypa
 def test_get_experiments_skips_unreadable_and_single_row(tmp_path):
     import duckdb
 
-    from compute_exp_stats import get_experiments
-    from magnetdb import _add_assembly as add_assembly
-    from magnetdb import _add_magnet as add_magnet
+    from magnetdb_duckdb.compute_exp_stats import get_experiments
+    from magnetdb_duckdb.magnetdb import _add_assembly as add_assembly
+    from magnetdb_duckdb.magnetdb import _add_magnet as add_magnet
     from tests.conftest import ASSEMBLY_JSON, MAGNET_JSON
 
     db = tmp_path / "test.duckdb"

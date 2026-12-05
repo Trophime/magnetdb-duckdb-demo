@@ -45,10 +45,10 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from config import DEFAULT_DB, MW_TO_W, SCALAR_CHANNEL_UNITS
-from populate import _RECORDS_BASE, resolve_operationaldata_path
-from record_io import MAX_CONSECUTIVE_IO_FAILURES, is_io_error, load_with_retry
-from schema import ensure_schema
+from magnetdb_duckdb.config import DEFAULT_DB, MW_TO_W, SCALAR_CHANNEL_UNITS
+from magnetdb_duckdb.populate import _RECORDS_BASE, resolve_operationaldata_path
+from magnetdb_duckdb.record_io import MAX_CONSECUTIVE_IO_FAILURES, is_io_error, load_with_retry
+from magnetdb_duckdb.schema import ensure_schema
 
 # ---------------------------------------------------------------------------
 # Defaults

@@ -3,7 +3,7 @@
 import duckdb
 import pytest
 
-from checks import (
+from magnetdb_duckdb.checks import (
     _ENTITY_CHECKS,
     check_assemblies,
     check_dates,
@@ -14,7 +14,7 @@ from checks import (
     print_check_report,
     run_checks,
 )
-from crud import insert_experiments
+from magnetdb_duckdb.crud import insert_experiments
 from tests.test_magnet_geometry import SUPRA_GEOMETRY, add_supras_magnet
 
 
@@ -44,7 +44,7 @@ def test_check_parts_name_filter(con_populated):
 
 
 def test_check_parts_ok_when_both_fields_set(con):
-    from crud import insert_material
+    from magnetdb_duckdb.crud import insert_material
     insert_material(con, {"name": "MAT_X"}, verbose=False)
     con.execute(
         "INSERT INTO parts (name, type, material_name, geometry, geometry_data) "
@@ -56,7 +56,7 @@ def test_check_parts_ok_when_both_fields_set(con):
 
 
 def test_check_parts_fix_loads_geometry_data_from_file(con_populated, monkeypatch):
-    monkeypatch.setattr("checks.load_geometry_json", lambda path: '{"__classname__": "Helix"}')
+    monkeypatch.setattr("magnetdb_duckdb.checks.load_geometry_json", lambda path: '{"__classname__": "Helix"}')
     con_populated.execute("UPDATE parts SET geometry = '/fake/HELIX_01.yaml' WHERE name = 'HELIX_01'")
     results = check_parts(con_populated, name="HELIX_01", fix=True)
     helix = _result_for(results, "HELIX_01")
@@ -69,7 +69,7 @@ def test_check_parts_fix_loads_geometry_data_from_file(con_populated, monkeypatc
 
 
 def test_check_parts_fix_reports_unfixable_when_load_fails(con_populated, monkeypatch):
-    monkeypatch.setattr("checks.load_geometry_json", lambda path: None)
+    monkeypatch.setattr("magnetdb_duckdb.checks.load_geometry_json", lambda path: None)
     con_populated.execute("UPDATE parts SET geometry = '/fake/missing.yaml' WHERE name = 'HELIX_01'")
     results = check_parts(con_populated, name="HELIX_01", fix=True)
     helix = _result_for(results, "HELIX_01")
@@ -78,7 +78,7 @@ def test_check_parts_fix_reports_unfixable_when_load_fails(con_populated, monkey
 
 
 def test_check_parts_fix_logs_operation_log_row(con_populated, monkeypatch):
-    monkeypatch.setattr("checks.load_geometry_json", lambda path: '{"__classname__": "Helix"}')
+    monkeypatch.setattr("magnetdb_duckdb.checks.load_geometry_json", lambda path: '{"__classname__": "Helix"}')
     con_populated.execute("UPDATE parts SET geometry = '/fake/HELIX_01.yaml' WHERE name = 'HELIX_01'")
     check_parts(con_populated, fix=True)
     rows = con_populated.execute(

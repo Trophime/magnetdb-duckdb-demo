@@ -63,16 +63,16 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from enums import COIL_PART_TO_MAGNET_TYPE, AssemblyStatus, LifecycleStatus
-from impact import (
+from magnetdb_duckdb.enums import COIL_PART_TO_MAGNET_TYPE, AssemblyStatus, LifecycleStatus
+from magnetdb_duckdb.impact import (
     decommission_report,
     find_hoop_stale_impact,
     format_hoop_stale_report,
     mark_hoop_stale,
     stale_summary,
 )
-from populate import _NAME_ONLY_TYPES, FILE_TZ, as_aware
-from schema import COIL_TYPES
+from magnetdb_duckdb.populate import _NAME_ONLY_TYPES, FILE_TZ, as_aware
+from magnetdb_duckdb.schema import COIL_TYPES
 
 # ---------------------------------------------------------------------------
 # Housing config derivation constants
@@ -758,7 +758,7 @@ def update_part_from_json(con, data: dict, dry_run: bool = False, verbose: bool 
 
     after_write = None
     if "geometry_data" in fields and not dry_run:
-        from magnet_geometry import geometry_problem, refresh_geometry_problem
+        from magnetdb_duckdb.magnet_geometry import geometry_problem, refresh_geometry_problem
 
         holders = [r[0] for r in con.execute(
             "SELECT DISTINCT magnet_name FROM magnet_parts WHERE part_name = ? ORDER BY magnet_name", [name]

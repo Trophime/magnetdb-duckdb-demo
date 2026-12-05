@@ -7,7 +7,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from schema import COIL_TYPES, ensure_schema
+from magnetdb_duckdb.schema import COIL_TYPES, ensure_schema
 
 TO_DUCKDB_DIR = Path(__file__).resolve().parent.parent
 
@@ -90,7 +90,7 @@ def test_killed_writer_leaves_openable_db(tmp_path):
 
     killed = _run_child(
         "import os, duckdb\n"
-        "from schema import ensure_schema\n"
+        "from magnetdb_duckdb.schema import ensure_schema\n"
         f"con = duckdb.connect({str(db_path)!r})\n"
         "ensure_schema(con)\n"
         "os._exit(0)\n"
@@ -126,7 +126,7 @@ def test_killed_writer_after_a24_migration_leaves_openable_db(tmp_path):
 
     killed = _run_child(
         "import os, duckdb\n"
-        "from schema import ensure_schema\n"
+        "from magnetdb_duckdb.schema import ensure_schema\n"
         f"con = duckdb.connect({str(db_path)!r})\n"
         "ensure_schema(con)\n"
         "os._exit(0)\n"

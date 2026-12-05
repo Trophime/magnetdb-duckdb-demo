@@ -14,12 +14,12 @@ validity pass stays cheap to import.
 
 from pathlib import Path
 
-from crud import load_geometry_json, update_part_from_json
-from enums import AssemblyStatus, LifecycleStatus, MagnetType
-from magnet_geometry import geometry_problem, refresh_geometry_problem
-from populate import _RECORDS_BASE as _DEFAULT_RECORDS_BASE
-from populate import _SRV_SUBDIR as _DEFAULT_SRV_SUBDIR
-from populate import resolve_operationaldata_path
+from magnetdb_duckdb.crud import load_geometry_json, update_part_from_json
+from magnetdb_duckdb.enums import AssemblyStatus, LifecycleStatus, MagnetType
+from magnetdb_duckdb.magnet_geometry import geometry_problem, refresh_geometry_problem
+from magnetdb_duckdb.populate import _RECORDS_BASE as _DEFAULT_RECORDS_BASE
+from magnetdb_duckdb.populate import _SRV_SUBDIR as _DEFAULT_SRV_SUBDIR
+from magnetdb_duckdb.populate import resolve_operationaldata_path
 
 _VALID_MAGNET_TYPES = {t.value for t in MagnetType}
 _VALID_LIFECYCLE_STATUSES = {s.value for s in LifecycleStatus}
@@ -386,7 +386,7 @@ def check_dates(con, name: str | None = None) -> list[dict]:
     """
     from python_magnetrun.utils.timestamps import parse_filename_timestamp
 
-    from crud import _parse_overview_filename
+    from magnetdb_duckdb.crud import _parse_overview_filename
 
     def rows(query: str, name_column: str) -> list[tuple]:
         if name:

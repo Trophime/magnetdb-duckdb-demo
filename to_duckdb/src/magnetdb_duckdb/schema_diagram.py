@@ -116,7 +116,7 @@ def _load_from_db(db_path: str) -> tuple[list[Table], list[ForeignKey]]:
 
 
 def _load_from_sql() -> tuple[list[Table], list[ForeignKey]]:
-    from schema import SCHEMA_SQL
+    from magnetdb_duckdb.schema import SCHEMA_SQL
 
     tables: list[Table] = []
     fks: list[ForeignKey] = []
@@ -174,7 +174,7 @@ def _load_from_sql() -> tuple[list[Table], list[ForeignKey]]:
 def load_schema(db_path: str | None) -> tuple[list[Table], list[ForeignKey], str]:
     if db_path and Path(db_path).exists():
         return *_load_from_db(db_path), f"live DB: {db_path}"
-    fallback = str(Path(__file__).parent / "magnetdb.duckdb")
+    fallback = str(Path(__file__).resolve().parents[2] / "magnetdb.duckdb")
     if Path(fallback).exists():
         return *_load_from_db(fallback), f"live DB: {fallback}"
     return *_load_from_sql(), "schema.py (no DB file found)"

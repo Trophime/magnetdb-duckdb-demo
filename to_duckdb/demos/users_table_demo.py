@@ -38,9 +38,8 @@ except ImportError:
 
 import duckdb
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from crud import _EXP_FILE_TS  # noqa: E402
-from schema import ensure_schema  # noqa: E402
+from magnetdb_duckdb.crud import _EXP_FILE_TS  # noqa: E402
+from magnetdb_duckdb.schema import ensure_schema  # noqa: E402
 
 FILE_TZ = ZoneInfo("Europe/Paris")
 MAGNET_SUFFIX_RE = re.compile(r"[ei]$")

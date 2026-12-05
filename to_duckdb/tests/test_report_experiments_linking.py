@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytest
 
-from crud import insert_assembly
+from magnetdb_duckdb.crud import insert_assembly
 from demos.report_experiments_linking import report_clock_drift, report_unlinked_experiments
 from tests.conftest import ASSEMBLY_DATA
 

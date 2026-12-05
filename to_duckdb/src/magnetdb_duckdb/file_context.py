@@ -27,7 +27,7 @@ import pandas as pd
 from python_magnetrun.housing_config import HousingConfig
 from python_magnetrun.utils.timestamps import parse_txt_filename
 
-from crud import _housing_config_dict, exists
+from magnetdb_duckdb.crud import _housing_config_dict, exists
 
 PUPITRE_TZ = ZoneInfo("Europe/Paris")
 

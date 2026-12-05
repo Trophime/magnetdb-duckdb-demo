@@ -6,7 +6,7 @@ import duckdb
 import pytest
 
 import check_overview_records
-from etl_spec import FIELD_SCALE_TAG, add_rule
+from magnetdb_duckdb.etl_spec import FIELD_SCALE_TAG, add_rule
 from tests.test_file_context import build_db
 
 ASSEMBLY = "M9_A260602_00"

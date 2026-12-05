@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from populate import (
+from magnetdb_duckdb.populate import (
     _TDMS_SUBDIR_NAMES,
     FILE_TZ,
     TDMS_TYPES,
@@ -28,7 +28,7 @@ def _skip_file(tmp_path, entries):
 
 
 def test_load_pupitre_skip_list_returns_housing_file_keys(tmp_path, capsys):
-    from populate import load_pupitre_skip_list
+    from magnetdb_duckdb.populate import load_pupitre_skip_list
 
     srv = tmp_path / "srv-data-install" / "M5"
     srv.mkdir(parents=True)
@@ -53,14 +53,14 @@ def test_load_pupitre_skip_list_returns_housing_file_keys(tmp_path, capsys):
     {"file": "M5/2019.12.04 - 00:46:53.txt"},  # no reason
 ])
 def test_load_pupitre_skip_list_rejects_invalid_entries(tmp_path, entry):
-    from populate import load_pupitre_skip_list
+    from magnetdb_duckdb.populate import load_pupitre_skip_list
 
     with pytest.raises(ValueError):
         load_pupitre_skip_list(_skip_file(tmp_path, [entry]), records_base=tmp_path)
 
 
 def test_split_skipped_matches_housing_and_file_name():
-    from populate import split_skipped
+    from magnetdb_duckdb.populate import split_skipped
 
     ts = datetime(2019, 12, 4, tzinfo=FILE_TZ)
     srv = Path("/records/srv-data-install/M5")
@@ -216,7 +216,7 @@ def _metadata(con):
 def test_fill_operationaldata_metadata_stores_utc_times_and_overview_mode(
     con_populated, monkeypatch, ramp_overview
 ):
-    from populate import fill_operationaldata_metadata
+    from magnetdb_duckdb.populate import fill_operationaldata_metadata
 
     _add_files(
         con_populated,
@@ -251,7 +251,7 @@ def test_fill_operationaldata_metadata_mode_uses_housing_channels(con_populated,
     """M10 (ASSEMBLY_01): IH is GR2, except during M10-210325 where it is GR1 (data issue #17)."""
     import pandas as pd
 
-    from populate import fill_operationaldata_metadata
+    from magnetdb_duckdb.populate import fill_operationaldata_metadata
 
     # The insert follows the Bitters (slope 1) up to 250 A, then rises 10 times faster:
     # NORMAL with the fit window on the Bitters, ECO with it on the insert.
@@ -288,7 +288,7 @@ def test_fill_operationaldata_metadata_mode_uses_housing_channels(con_populated,
 def test_fill_operationaldata_metadata_skips_filled_rows_unless_reprocess(
     con_populated, monkeypatch, ramp_overview
 ):
-    from populate import fill_operationaldata_metadata
+    from magnetdb_duckdb.populate import fill_operationaldata_metadata
 
     _add_files(con_populated, ("srv-data-install/M10/2025.01.15 - 12:00:05.txt", "Pupitre"))
     fake, calls = _fake_extract_data(
@@ -308,7 +308,7 @@ def test_fill_operationaldata_metadata_skips_filled_rows_unless_reprocess(
 def test_fill_operationaldata_metadata_type_filter_and_dry_run(
     con_populated, monkeypatch, ramp_overview
 ):
-    from populate import fill_operationaldata_metadata
+    from magnetdb_duckdb.populate import fill_operationaldata_metadata
 
     _add_files(
         con_populated,
@@ -333,7 +333,7 @@ def test_fill_operationaldata_metadata_type_filter_and_dry_run(
 def test_fill_operationaldata_metadata_leaves_unreadable_rows_empty(
     con_populated, monkeypatch, ramp_overview
 ):
-    from populate import fill_operationaldata_metadata
+    from magnetdb_duckdb.populate import fill_operationaldata_metadata
 
     _add_files(con_populated, ("pbsurv/M10/Fichiers_stats/M10_Stats_250115-120005.tdms", "SignalStats"))
     monkeypatch.setattr(
@@ -352,7 +352,7 @@ def test_fill_operationaldata_metadata_incident_files_from_name_only(
     con_populated, monkeypatch, ramp_overview
 ):
     """Spike/Default/Trigger files are not read: t_start = t_end = the time in their name."""
-    from populate import fill_operationaldata_metadata
+    from magnetdb_duckdb.populate import fill_operationaldata_metadata
 
     _add_files(
         con_populated,
@@ -386,7 +386,7 @@ def test_fill_operationaldata_metadata_reads_incident_ends_near_overview_start(
     con_populated, monkeypatch, ramp_overview
 ):
     """Only Default/Trigger files named < 90 s before an Overview start are read, for their end."""
-    from populate import fill_operationaldata_metadata
+    from magnetdb_duckdb.populate import fill_operationaldata_metadata
 
     _add_files(
         con_populated,
@@ -440,7 +440,7 @@ def test_fill_operationaldata_metadata_reads_incident_ends_near_overview_start(
 def test_fill_operationaldata_metadata_incident_ends_dry_run_writes_nothing(
     con_populated, monkeypatch, ramp_overview
 ):
-    from populate import fill_operationaldata_metadata
+    from magnetdb_duckdb.populate import fill_operationaldata_metadata
 
     _add_files(
         con_populated,

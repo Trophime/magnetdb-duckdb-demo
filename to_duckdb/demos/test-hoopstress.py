@@ -9,8 +9,8 @@ base_dir = os.getcwd()  # "/workspaces/2026-m1-hifimagnet"
 print(f"Base du projet : {base_dir}")
 sys.path.insert(0, os.path.join(base_dir, "to_duckdb"))
 
-from compute_hoop_stats import compute_hoop_stress_history
-from stress_map import magnet_geometry_config_to_yaml
+from magnetdb_duckdb.compute_hoop_stats import compute_hoop_stress_history
+from magnetdb_duckdb.stress_map import magnet_geometry_config_to_yaml
 
 
 def print_magnet_geometry_fields(db_path, site_name):

@@ -42,9 +42,8 @@ from python_magnetrun.MagnetRun import load_mrun
 from python_magnetrun.signature import Signature
 from python_magnetrun.utils.narwhals_compat import to_pandas
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from config import DEFAULT_DB  # noqa: E402
-from populate import _RECORDS_BASE, _SRV_SUBDIR  # noqa: E402
+from magnetdb_duckdb.config import DEFAULT_DB  # noqa: E402
+from magnetdb_duckdb.populate import _RECORDS_BASE, _SRV_SUBDIR  # noqa: E402
 
 logging.disable(logging.WARNING)
 
