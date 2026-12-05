@@ -37,6 +37,12 @@ except ImportError:
 
 import duckdb
 
+from magnetdb_duckdb.cli_helpers import (
+    DATA_DIR,
+    add_db_argument,
+    open_db,
+    require_db_for_write,
+)
 from magnetdb_duckdb.crud import _EXP_FILE_TS  # noqa: E402
 from magnetdb_duckdb.schema import ensure_schema  # noqa: E402
 
@@ -1466,22 +1472,17 @@ def _print_tech_staff_reminder(db: Path, proposals: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--db",
-        type=Path,
-        default=Path("to_duckdb/test-magnetdb.duckdb"),
-        help="Target DuckDB database file.",
-    )
+    add_db_argument(parser)
     parser.add_argument(
         "--log",
         type=Path,
-        default=Path("Data/EXPERIENCES_LOG.csv"),
+        default=DATA_DIR / "EXPERIENCES_LOG.csv",
         help="Input EXPERIENCES_LOG CSV.",
     )
     parser.add_argument(
         "--proposals",
         type=Path,
-        default=Path("Data/proposals.csv"),
+        default=DATA_DIR / "proposals.csv",
         help="Input proposals CSV.",
     )
     parser.add_argument(
@@ -1590,7 +1591,7 @@ def main() -> None:
         housing_filter = {h.upper() for h in args.housing}
 
     if args.list or args.view is not None:
-        with duckdb.connect(str(args.db), read_only=True) as con:
+        with open_db(args.db) as con:
             if args.list:
                 acronyms = list_users(con)
                 print(f"users ({len(acronyms)}):")
@@ -1605,6 +1606,8 @@ def main() -> None:
                 else:
                     view_users(con)
         return
+
+    require_db_for_write(parser, args, "--link-only" if args.link_only else "rebuilding users")
 
     if args.link_only:
         con = duckdb.connect(str(args.db))

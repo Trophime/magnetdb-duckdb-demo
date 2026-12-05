@@ -34,7 +34,7 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
-from magnetdb_duckdb.cli_helpers import add_db_argument, open_db
+from magnetdb_duckdb.cli_helpers import DATA_DIR, add_db_argument, open_db, require_db_for_write
 
 TECH_STAFF_RESEARCH_AREA = "LNCMI Tech Staff"
 
@@ -268,7 +268,7 @@ def main() -> None:
     parser.add_argument(
         "--proposals",
         type=Path,
-        default=Path("Data/proposals.csv"),
+        default=DATA_DIR / "proposals.csv",
         help="Input proposals CSV.",
     )
     parser.add_argument(
@@ -296,6 +296,8 @@ def main() -> None:
         "bucket is only reported, not written.",
     )
     args = parser.parse_args()
+    if args.apply_tech_staff:
+        require_db_for_write(parser, args, "--apply-tech-staff")
 
     con = open_db(args.db, read_only=not args.apply_tech_staff)
     try:

@@ -17,6 +17,8 @@ import argparse
 import csv
 from pathlib import Path
 
+from magnetdb_duckdb.cli_helpers import DATA_DIR
+
 DEFAULT_COLUMNS = ["Type", "Access Mode", "Research Area"]
 
 
@@ -45,7 +47,7 @@ def main() -> None:
     parser.add_argument(
         "--proposals",
         type=Path,
-        default=Path("Data/proposals.csv"),
+        default=DATA_DIR / "proposals.csv",
         help="Input proposals CSV.",
     )
     parser.add_argument(
