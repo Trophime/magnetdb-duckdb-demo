@@ -2,6 +2,12 @@
 
 Standalone demo scripts for the student MagnetDB DuckDB.
 
+They import the `magnetdb_duckdb` package, so install it first
+(`uv pip install -e ./to_duckdb`, see `../README.md`); they then run from any
+directory. Except for `users_table_demo.py`, `--db` defaults to the most
+recently modified `to_duckdb/magnetdb-*.duckdb` (`--help` shows which one);
+the shared option handling is in `magnetdb_duckdb.cli_helpers`.
+
 ---
 
 ## users_table_demo.py
@@ -121,7 +127,7 @@ python to_duckdb/demos/find_research_area_candidates.py --top 5 --min-score 0.5
 
 | Flag | Default | Description |
 |---|---|---|
-| `--db` | `to_duckdb/test-magnetdb.duckdb` | Target DuckDB file |
+| `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
 | `--proposals` | `Data/proposals.csv` | Input proposals CSV |
 | `--top` | `10` | Maximum candidates printed per acronym |
 | `--acronym` | none (all acronyms) | Restrict the candidate search to a single acronym |
@@ -154,7 +160,7 @@ python to_duckdb/demos/find_linking_candidates.py --top 5 --max-distance-hours 6
 
 | Flag | Default | Description |
 |---|---|---|
-| `--db` | `to_duckdb/test-magnetdb.duckdb` | Target DuckDB file |
+| `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
 | `--top` | `3` | Maximum candidates printed per row |
 | `--max-distance-hours` | `24.0` | Only show candidates within this many hours of the session window |
 | `--acronym` | none (all acronyms) | Restrict the search to a single acronym |
@@ -187,7 +193,7 @@ python to_duckdb/demos/report_experiments_linking.py --drift-threshold 10 --no-r
 
 | Flag | Default | Description |
 |---|---|---|
-| `--db` | `to_duckdb/test-magnetdb.duckdb` | Target DuckDB file |
+| `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
 | `--housing` | `ALL` | Restrict both reports to these housings |
 | `--from` | `2018-01-01` | Ignore experiments/sessions before this date |
 | `--drift-threshold` | `5` | Flag sessions whose nearest file starts more than this many minutes before `hstart` |
@@ -208,7 +214,7 @@ python to_duckdb/demos/list_users_unlinked.py --db to_duckdb/test-magnetdb.duckd
 
 | Flag | Default | Description |
 |---|---|---|
-| `--db` | `to_duckdb/test-magnetdb.duckdb` | Target DuckDB file |
+| `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
 
 ---
 
@@ -239,7 +245,7 @@ python to_duckdb/demos/plot_magnet_stress.py --magnet M19061901 \
 |---|---|---|
 | `--magnet` | *(required)* | Magnet name (`magnets.name`) |
 | `--experiments` | *(required)* | One or more experiment names (`experiments.name`) |
-| `--db` | `test-magnetdb.duckdb` | Target DuckDB file |
+| `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
 | `--output-dir` | `.` | Directory to save PNG figures into |
 
 ---
@@ -279,7 +285,7 @@ python to_duckdb/demos/plot_magnet_fatigue.py --magnet M9Bitters \
 | `--magnet` | *(required)* | Magnet name (`magnets.name`) |
 | `--experiments` | *(required)* | One or more experiment names (`experiments.name`) |
 | `--parts` | all `helix`/`bitter`/`supra` parts of `--magnet` | Part names (`parts.name`) to analyze, restricted to `helix`/`bitter`/`supra` types |
-| `--db` | `test-magnetdb.duckdb` | Target DuckDB file |
+| `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
 | `--output-dir` | `.` | Directory to save PNG figures into |
 
 ---
@@ -325,7 +331,7 @@ tar -xJf stage/M19061901.tar.xz -C /path/to/records && \
 | Flag | Default | Description |
 |---|---|---|
 | `--magnet` | *(required)* | Magnet name (`magnets.name`) |
-| `--db` | `test-magnetdb.duckdb` | Target DuckDB file |
+| `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
 | `--db-tz` | `UTC` | Timezone of `commissioned_at`/`decommissioned_at` in the DB |
 | `--records-base` | parent of python_magnetrun's `PUPITRE_DATA_DIR` | Root of the records tree |
 | `--output` | `<magnet>.tar.xz` | Output archive |
@@ -372,7 +378,7 @@ python to_duckdb/demos/magnet_first_signatures.py --db to_duckdb/magnetdb-2026-1
 
 | Flag | Default | Description |
 |---|---|---|
-| `--db` | `test-magnetdb.duckdb` | Target DuckDB file |
+| `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
 | `--records-base` | parent of python_magnetrun's `PUPITRE_DATA_DIR` | Root of the records tree; pupitre files in `<records-base>/srv-data-install/<housing>/` (an absolute `experiments.file` is used as is) |
 | `--min-duration` | `120` | [s] files shorter than this are skipped |
 | `--min-field` | `1.0` | [T] the field must exceed this |
@@ -429,7 +435,7 @@ python to_duckdb/demos/find_experiments_by_signature.py \
 
 | Flag | Default | Description |
 |---|---|---|
-| `--db` | `test-magnetdb.duckdb` | Target DuckDB file |
+| `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
 | `--records-base` | parent of python_magnetrun's `PUPITRE_DATA_DIR` | Root of the records tree; pupitre files in `<records-base>/srv-data-install/<housing>/` |
 | `--pattern` | none (any signature) | Regex the whole compacted signature must match, e.g. `P?(UP)+(DP)*DP?` for a staircase |
 | `--bmin` | *(required)* | [T] lower bound of the max-plateau mean field |
@@ -441,6 +447,30 @@ python to_duckdb/demos/find_experiments_by_signature.py \
 | `--assembly` | all | Only these assemblies (`assemblies.name`) |
 | `--from` / `--to` | none | Only experiments with a name timestamp on/after `--from` and before `--to` |
 | `--limit` | none | At most this many candidates are loaded |
+
+---
+
+## compare_overview_pupitre_energy.py
+
+Per live `overview_records` row, compares the overview TDMS `Infos/Energy`
+[MWh] summed over `sources_overview` with the `exp_run_scalars.energy_j` of
+the experiments matching `sources_pupitre` (by assembly and file name),
+converted to MWh. `sources_overview` holds bare filenames, looked up under
+`<records-base>/pbsurv/<housing>/Overview/`. Files that fail to load,
+unmatched pupitre files and experiments without `energy_j` are counted per
+row. Read-only.
+
+```bash
+python to_duckdb/demos/compare_overview_pupitre_energy.py --assembly M10_A210721_00
+python to_duckdb/demos/compare_overview_pupitre_energy.py --csv energy_compare.csv
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--db` | newest `to_duckdb/magnetdb-*.duckdb` | Target DuckDB file |
+| `--assembly` | all | Only this assembly's overview records |
+| `--records-base` | parent of python_magnetrun's `PUPITRE_DATA_DIR` | Root of the records tree |
+| `--csv` | none | Also write the table to this CSV file |
 
 ---
 
