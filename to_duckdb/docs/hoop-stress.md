@@ -1,6 +1,6 @@
 # Hoop-stress analysis — `magnetdb.py hoop-stress`
 
-Per-part hoop-stress statistics are computed from pupitre time-series files and stored in three `hoop_stress_*` tables. The `hoop-stress` group of subcommands covers both the computation pipeline and the visualisation tools.
+Per-part hoop-stress statistics are computed from pupitre time-series files and stored in four `hoop_stress_*` tables (`hoop_stress_processed`, `hoop_stress_bin_stats`, `hoop_stress_fatigue`, `hoop_stress_fatigue_bins`). The `hoop-stress` group of subcommands covers both the computation pipeline and the visualisation tools.
 
 ---
 
@@ -18,12 +18,14 @@ The legacy pair format `0:100,100:200,...` is still accepted for backward compat
 
 ### Bin config tracking
 
-The bin configuration is stored in `hoop_stress_processed` as a canonical edges string (e.g. `"0.0,100.0,200.0,300.0,400.0,500.0,600.0"`). The primary key is `(experiment_id, bin_config)`, so re-running with different bins coexists safely with existing results — no data loss occurs. A warning is printed when an experiment has already been processed with a different bin configuration:
+The bin configuration is stored in `hoop_stress_processed` as a canonical edges string (e.g. `"0.0,100.0,200.0,300.0,400.0,500.0,600.0"`). **An experiment has one bin configuration at a time**: the statistics tables carry no bin configuration, so results for different bins cannot coexist. Re-running with other `--bins` skips the experiments already processed, with a warning:
 
 ```
-[WARN] [42] M10_261105-1530: previously processed with different bin(s):
-       {'0.0,100.0,200.0,300.0,400.0,500.0,600.0'}. Use --reprocess to overwrite.
+[WARN] [42] 2025.04.30 - 13:06:03: previously processed with different bin(s):
+       ['0.0,100.0,200.0,300.0,400.0,500.0,600.0']. Skipped — use --reprocess to replace them.
 ```
+
+`--reprocess` deletes **all** hoop-stress rows of each experiment, whatever their magnet type, before inserting the new ones; keep `--magnet-type all` (the default) when using it. Experiments marked stale by an update are recomputed without `--reprocess`, with the `--bins` of that run (see [Tracking the impact of updates](../README.md#tracking-the-impact-of-updates)).
 
 ### Experiment status
 
@@ -43,7 +45,7 @@ Bitter parts are additionally grouped from their physical plates (`BMagnets`) in
 
 ## `hoop-stress compute`
 
-Processes all experiment files for one or more assemblies and persists results in `hoop_stress_bin_stats` and `hoop_stress_fatigue`.
+Processes all experiment files for one or more assemblies and persists results in `hoop_stress_bin_stats`, `hoop_stress_fatigue` and `hoop_stress_fatigue_bins`.
 
 ```bash
 # One assembly (default bins)
@@ -65,13 +67,18 @@ python magnetdb.py hoop-stress compute --assembly M10_A250429_00 --dry-run
 
 | Option | Default | Description |
 |--------|---------|-------------|
+| `--db` | `test-magnetdb.duckdb` | DuckDB file |
+| `--assembly` | — | Assembly to process; repeat for several |
+| `--all` | — | Process every assembly |
 | `--bins` | `0,100,200,300,400,500,600` | Bin edges in MPa |
 | `--magnet-type` | `all` | Restrict to `H` (helix), `B` (bitter), `S` (supra), or `all` |
 | `--parquet-dir` | `<db dir>/hoop_parquet` | Directory for Parquet output files |
 | `--geometries` | — | Override geometry YAML directory |
-| `--reprocess` | — | Overwrite already-processed experiments |
+| `--reprocess` | — | Recompute already-processed experiments, replacing all their hoop-stress rows |
 | `--dry-run` | — | Discover files without writing |
 | `--use-mrun` | — | Load files via `python_magnetrun.MagnetRun.load_mrun()` |
+| `--records-base DIR` | parent of python_magnetrun's `PUPITRE_DATA_DIR` | Root of the records tree |
+| `--srv-subdir` | `srv-data-install` | Subdirectory of `--records-base` holding the pupitre TXT files (`<housing>/<file>`) |
 | `--quiet` | — | Suppress per-file output |
 
 ---
@@ -90,6 +97,7 @@ Writes `<parquet_dir>/parts/<part_name>.parquet` (`timestamp`, `hoop_stress_MPa`
 
 | Option | Default | Description |
 |--------|---------|-------------|
+| `--db` | `test-magnetdb.duckdb` | DuckDB file |
 | `--parquet-dir` | `<db dir>/hoop_parquet` | Directory Parquet files live in; output goes to `<parquet_dir>/parts/` |
 
 ### Is fatigue additive across experiments?
@@ -118,6 +126,9 @@ python magnetdb.py hoop-stress barchart M10_A250429_00 --i-h 26000 --i-b 0
 
 | Option | Default | Description |
 |--------|---------|-------------|
+| `--db` | `test-magnetdb.duckdb` | DuckDB file |
+| `--geometries` | `geometries/` | Directory of YAML geometry files |
+| `--debug` | — | Enable debug output from `magnet_setup()` |
 | `--i-h` | `20000` | Helix current [A] |
 | `--i-b` | `0` | Bitter current [A] |
 | `--i-s` | `0` | Supra current [A] |
@@ -171,14 +182,17 @@ python magnetdb.py hoop-stress fatigue M10_A250429_00 --bins 20
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--db` | `student_magnetdb.duckdb` | DuckDB file |
+| `--db` | `test-magnetdb.duckdb` | DuckDB file |
 | `--geometries` | `geometries/` | Directory of YAML geometry files |
 | `--debug` | — | Enable debug output from `magnet_setup()` |
 | `--pupitre FILE ...` | — | Explicit pupitre file(s); omit to use all experiments for the assembly |
-| `--pupitre-datadir DIR` | from `python_magnetrun` | Root directory for pupitre TXT resolution |
+| `--records-base DIR` | parent of python_magnetrun's `PUPITRE_DATA_DIR` | Root of the records tree |
+| `--srv-subdir` | `srv-data-install` | Subdirectory of `--records-base` holding the pupitre TXT files (`<housing>/<file>`) |
 | `--use-mrun` | — | Load via `python_magnetrun.MagnetRun.load_mrun()` |
 | `--check` | — | Validate fast results row by row against `bmap.getHoop` |
 | `--magnet-type` | `all` | Coil type(s): `H`, `B`, `S`, or `all` |
+
+`stats` also takes `--output CSV` (default: print only), and `fatigue` takes `--bins N`, the number of histogram bins (default `15`).
 
 ---
 
@@ -203,6 +217,10 @@ python -m magnetdb_duckdb.compute_hoop_stats --assembly M9_A230801_00 --bins 0,1
 | `processed_at` | TIMESTAMP | When this row was written |
 | `magnet_type` | VARCHAR | `H`, `B`, `S`, or `all` |
 | `parquet_path` | VARCHAR | Path to the Parquet time-series file (if saved) |
+| `stale_since` | TIMESTAMP | Set when an update changed an input of this result; NULL = up to date |
+| `stale_reason` | INTEGER | `operation_log.id` of that update |
+
+Primary key: `(experiment_id, bin_config)`.
 
 ---
 
@@ -214,10 +232,10 @@ python -m magnetdb_duckdb.compute_hoop_stats --assembly M9_A230801_00 --bins 0,1
 |--------|------|-------------|
 | `experiment_id` | INTEGER | FK → experiments(id) |
 | `part_name` | VARCHAR | FK → parts(name) |
-| `range_bin_low` / `range_bin_high` | DOUBLE | Cycle range bin edges [MPa] — part of composite PK |
-| `mean_bin_low` / `mean_bin_high` | DOUBLE | Cycle mean-stress bin edges [MPa] — part of composite PK |
+| `range_bin_low` / `range_bin_high` | DOUBLE | Cycle range bin edges [MPa]; `range_bin_low` is part of the PK |
+| `mean_bin_low` / `mean_bin_high` | DOUBLE | Cycle mean-stress bin edges [MPa]; `mean_bin_low` is part of the PK |
 | `count` | DOUBLE | Summed cycle count in this cell; may be fractional (rainflow half-cycles are 0.5) |
 
 Both axes reuse the same `--bins` edges as `hoop_stress_bin_stats` (range and mean are stress magnitudes in the same MPa domain) — there is no separate bin configuration for the fatigue matrix. With the default 6 bins, at most 36 rows are written per (experiment, part). Cycles whose range or mean falls outside every bin are silently dropped, the same convention `hoop_stress_bin_stats` already uses for the stress-value histogram.
 
-Primary key: `(experiment_id, bin_config)`.
+Primary key: `(experiment_id, part_name, range_bin_low, mean_bin_low)`.
