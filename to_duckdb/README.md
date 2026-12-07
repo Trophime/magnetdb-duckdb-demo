@@ -4,7 +4,7 @@ Helper scripts for building and populating a standalone [DuckDB](https://duckdb.
 
 No Django, PostgreSQL, MinIO, or any other MagnetDB service needs to be running. The result is a single portable `magnetdb.duckdb` file that can be queried directly from Python or Jupyter notebooks.
 
-These scripts are **admin tools** — they are not part of `python_magnetdb`. Only the generated `.duckdb` file (and the TSV record files) need to be distributed to end users.
+These scripts are **admin tools** — they are not part of `python_magnetdb`. Only the generated `.duckdb` file (and the record files) need to be distributed to end users.
 
 ---
 
@@ -86,7 +86,7 @@ bandit -c pyproject.toml -r .    # security
 python magnetdb.py <entity> <action> [arguments] [--db PATH]
 ```
 
-Default DB: `magnetdb.duckdb` in the current directory.
+Default DB: `test-magnetdb.duckdb` in the current directory (`config.DEFAULT_DB`).
 
 ### Quick reference
 
@@ -100,20 +100,31 @@ Default DB: `magnetdb.duckdb` in the current directory.
 | `material add/view/update/delete` | Manage materials; `update` corrects properties from JSON | [loading.md](docs/loading.md), [below](#tracking-the-impact-of-updates) |
 | `part view/update/update-status` | View a part, refresh descriptive/geometry fields (including the material of a linked part) from JSON, or change lifecycle status | [loading.md](docs/loading.md), [below](#tracking-the-impact-of-updates) |
 | `magnet add/view/update/delete` | Manage magnets; `add` refuses an existing magnet whose parts differ | [loading.md](docs/loading.md) |
+| `magnet check-geometry NAME` | Report the `geometry_data` coverage of a magnet and its parts | [below](#magnet-geometry) |
 | `magnet update-status/update-status-from-file` | Change a magnet's lifecycle status, or apply a JSON list of `{magnet, status, dead_parts, retired_parts, description, changed_at, attachments}` changes in file order (stops at the first rejected one); `retired_parts` names parts retired with the magnet instead of going back to `in_stock` | [schema.md](docs/schema.md) |
 | `assembly add/view/update/delete` | Manage assemblies + experiment records; `add --status-file` applies known retirements/deaths when parts are reused | [loading.md](docs/loading.md), [schema.md](docs/schema.md) |
-| `assembly update-magnet` | Patch positional/temporal AssemblyMagnet fields | [loading.md](docs/loading.md) |
-| `housing view` | List housing configs | [loading.md](docs/loading.md#housing-configs) |
+| `assembly update-magnet` | Patch positional/temporal `assembly_magnets` fields | [loading.md](docs/loading.md) |
+| `assembly decommission` | Close an assembly; its magnets and their parts go back to `in_stock` | [schema.md](docs/schema.md#lifecycle) |
+| `housing view` | List housing configs, or show one with its versions | [loading.md](docs/loading.md#housing-configs) |
+| `housing sync [--dry-run]` | Add the housings and versions missing from the DB, from the JSON bundled with python_magnetrun; differing versions are only reported | — |
 | `etl import FILE [--dry-run]` / `etl dump FILE` | Load (all or nothing, rows absent from the file kept) or write the pupitre check tags, rules and magnet wirings; the build loads `hifimagnet-projects/magnetdb.json/pupitre_checks.json` (step `etl-config`); an insert without a stored wiring gets the pair-layout wiring of its helix count | [PLAN_pupitre_checks_file.md](../plans/PLAN_pupitre_checks_file.md) |
+| `etl set-magnet` | Insert or replace the wiring of a magnet for one housing version | [PLAN_pupitre_checks_file.md](../plans/PLAN_pupitre_checks_file.md) |
+| `etl show/export ASSEMBLY [--version V \| --at DATE]` | Print an assembly's Pupitre ETL spec, or write it as `<assembly>.<version>.pupitre-etl.json` | — |
+| `tag add/update/remove/list` | File tags (colour, severity) attached by failed check rules | [schema.md](docs/schema.md#file-checks-and-tags) |
 | `rule add/remove/show [--housing H \| --assembly A [--magnet M]] [--version V]` | Check rules on pupitre files; without `--housing` / `--assembly` a rule is global (every housing; narrower rules override it) | [PLAN_file_check_rules.md](../plans/PLAN_file_check_rules.md) |
 | `experiments view` | List experiment records | [populate.md](docs/populate.md#experiments-view) |
 | `operationaldata view` | List operationaldata records | [populate.md](docs/populate.md#operationaldata-view) |
 | `overview-records view` | List overview_records | [populate.md](docs/populate.md#overview-records-view) |
 | `populate operationaldata [--assembly ASSEMBLY\|--all]` | Register TDMS/pupitre files from filesystem | [populate.md](docs/populate.md) |
+| `populate operationaldata-metadata [--assembly ASSEMBLY\|--all]` | Store each registered file's start/end time (and Overview mode) once | [populate.md](docs/populate.md) |
 | `populate experiments [--assembly ASSEMBLY\|--all]` | Discover additional pupitre TXT files | [populate.md](docs/populate.md) |
 | `populate overview-records [--assembly ASSEMBLY\|--all]` | Process Overview TDMS via python_magnetrun | [populate.md](docs/populate.md) |
+| `populate overview-records-from-archive [--assembly ASSEMBLY\|--all]` | Same from Archive TDMS, for sessions without an Overview file (e.g. M9 before 2019) | — |
 | `populate overview-records-from-json` | Load overview_records from a summary JSON | [populate.md](docs/populate.md) |
+| `populate overview-records-from-operationaldata [--assembly ASSEMBLY\|--all]` | Build overview_records with SQL over `operationaldata` (no file read) | [populate.md](docs/populate.md) |
+| `populate overview-records-infer` | Fill housing, `t0`, assembly, duration, `teb` and `bp` of the rows missing an assembly | [populate.md](docs/populate.md) |
 | `hoop-stress compute` | Compute and persist hoop-stress bin stats + fatigue; recomputes stale experiments; one bin configuration per experiment | [hoop-stress.md](docs/hoop-stress.md), [below](#tracking-the-impact-of-updates) |
+| `hoop-stress part-history PART` | Aggregate a part's stress bins and fatigue over all its experiments, and save its concatenated time series | [hoop-stress.md](docs/hoop-stress.md) |
 | `hoop-stress barchart` | Bar chart: stress at given currents vs Rpe | [hoop-stress.md](docs/hoop-stress.md) |
 | `hoop-stress history` | Normalised stress vs time from pupitre file | [hoop-stress.md](docs/hoop-stress.md) |
 | `hoop-stress stats` | Descriptive statistics of stress time series | [hoop-stress.md](docs/hoop-stress.md) |
@@ -128,11 +139,13 @@ Default DB: `magnetdb.duckdb` in the current directory.
 | `operationaldata view` | `--assembly`, `--type`, `--magnet`, `--part`, `--from`/`--to` |
 | `overview-records view` | `--assembly`, `--magnet`, `--part`, `--from`/`--to`, `--signatures` (extra output flag, not a filter) |
 | `material view [name]` | positional `name`, `--nuance` |
+| `part view [name]` | positional `name`, `--type`, `--status` |
 | `magnet view [name]` | positional `name`, `--type`, `--status` |
 | `assembly view [name]` | positional `name`, `--housing`, `--status` |
-| `housing view [name]` | positional `name` only |
+| `housing view [name]` | positional `name`, `--at` |
+| `log view` | `--table`, `--operation`, `--record`, `--status`, `--from`/`--to` (on the log time), `--limit` |
 
-`--from`/`--to` accept `YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`, filtering on the timestamp encoded in the record's filename. See [populate.md](docs/populate.md) and [loading.md](docs/loading.md) for details.
+`--from`/`--to` accept `YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`; except for `log view`, they filter on the timestamp encoded in the record's filename. See [populate.md](docs/populate.md) and [loading.md](docs/loading.md) for details.
 
 ---
 
@@ -250,13 +263,13 @@ python magnetdb.py material update MAT_COPPER.json --db $DB
 #   ! hoop-stress results now stale (electrical_conductivity changed): 1 assembly, 2 experiment(s)
 #       hoop_stress_bin_stats: 2 row(s)
 #       ...
-#     recompute with: python magnetdb.py hoop-stress compute --assembly M9_A19061901_00
+#     recompute with: python magnetdb.py hoop-stress compute --assembly M9_A190619_00
 
 # Audit trail of updates
 python magnetdb.py log view --operation update --db $DB
 
 # Recompute: only stale (and never-processed) experiments are processed
-python magnetdb.py hoop-stress compute --assembly M9_A19061901_00 --db $DB
+python magnetdb.py hoop-stress compute --assembly M9_A190619_00 --db $DB
 ```
 
 Stale experiments can also be listed directly:
@@ -401,7 +414,7 @@ RECORDS=/mnt/LNCMIG-Data/records
 python magnetdb.py db create --db $DB
 
 # 1. Load assemblies (magnets auto-resolved from the same JSON directory)
-for f in $JSON/M9_A19061901_*.json $JSON/M10_A19071101_*.json; do
+for f in $JSON/M9_A190619_00.json $JSON/M10_A250429_00.json; do
     python magnetdb.py assembly add "$f" --db $DB
 done
 
@@ -413,7 +426,7 @@ python magnetdb.py check --db $DB   # flags missing geometry_data, bad file path
 python magnetdb.py populate operationaldata --all --db $DB \
     --records-base $RECORDS --type Archive Overview Pupitre
 # or for a single assembly:
-# python magnetdb.py populate operationaldata --assembly M9_A19061901_00 --db $DB \
+# python magnetdb.py populate operationaldata --assembly M9_A190619_00 --db $DB \
 #     --records-base $RECORDS --type Archive Overview Pupitre
 
 # 4. Ingest per-file operational statistics (idempotent)
@@ -424,7 +437,7 @@ for (s,) in con.execute('SELECT name FROM assemblies ORDER BY name').fetchall():
     print(s)
 " | while read ASSEMBLY; do
     python compute_op_stats.py --db $DB \
-        --records $RECORDS/srv-data-install \
+        --records-base $RECORDS \
         --assembly "$ASSEMBLY" --type Pupitre
 done
 
@@ -434,11 +447,11 @@ python magnetdb.py hoop-stress compute --all --db $DB
 
 # 6. Query
 python ../apps/tutorials/queries.py
-python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A19061901_00 scalars
-python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A19061901_00 assembly-bins \
+python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A190619_00 scalars
+python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A190619_00 assembly-bins \
     --channels Ptot,tsb --plot
-python magnetdb.py hoop-stress barchart M9_A19061901_00 --db $DB
-python magnetdb.py hoop-stress fatigue  M9_A19061901_00 --db $DB
+python magnetdb.py hoop-stress barchart M9_A190619_00 --db $DB
+python magnetdb.py hoop-stress fatigue  M9_A190619_00 --db $DB
 
 # 7. Distribute magnetdb.duckdb + raw record files
 ```
@@ -455,8 +468,8 @@ python magnetdb.py hoop-stress fatigue  M9_A19061901_00 --db $DB
 | Cumulative query CLI + Python API | [docs/query_cumstats.md](docs/query_cumstats.md) |
 | Hoop-stress analysis | [docs/hoop-stress.md](docs/hoop-stress.md) |
 | Database schema + JSON formats | [docs/schema.md](docs/schema.md) |
-| Deprecated scripts migration guide | [deprecated/DEPRECATED.md](deprecated/DEPRECATED.md) |
-| Tutorials | [tutorials/README.md](tutorials/README.md) |
+| Demo scripts | [demos/README.md](demos/README.md) |
+| Tutorials | [../apps/tutorials/README.md](../apps/tutorials/README.md) |
 
 ---
 
@@ -467,7 +480,7 @@ python magnetdb.py hoop-stress fatigue  M9_A19061901_00 --db $DB
 summary or a graphical ER diagram (PNG / SVG / PDF).
 
 ```bash
-# Text summary — all 21 tables with columns, types, and PK/FK markers
+# Text summary — all 29 tables with columns, types, and PK/FK markers
 python -m magnetdb_duckdb.schema_diagram --text
 
 # Graphical ER diagram saved to schema_diagram.png (default)
@@ -484,22 +497,22 @@ The diagram colour-codes tables by role:
 | Green  | Reference tables (`materials`, `housing_config`) |
 | Blue   | Assembly tables (`parts`, `magnets`, `assemblies`, junction tables) |
 | Yellow | Data tables (`experiments`, `operationaldata`, `overview_records`) |
-| Red    | Statistics tables (`*_processed`, `*_scalars`, `*_bin_stats`, `*_fatigue`) |
+| Red    | Statistics tables (`*_processed`, `*_scalars`, `*_bin_stats`, `*_fatigue*`) and every other table (`users`, `tags`, `check_rules`, `record_tags`, `operation_log`, `housing_config_versions`, `pupitre_etl_magnet`) |
 
 ---
 
 ## Example queries
 
-`tutorials/queries.py` contains ready-to-run examples covering:
+[`apps/tutorials/queries.py`](../apps/tutorials/queries.py) contains ready-to-run examples covering:
 
-1. Full site hierarchy (site → magnet → parts → materials)
+1. Full assembly hierarchy (assembly → magnet → parts → materials)
 2. `Icoil_N → part` mapping for a specific magnet
-3. Experiment records for a site
+3. Experiment records for an assembly
 4. Material comparison across all helices
 5. Coil channel count per magnet
 6. Parts shared across multiple magnets
-7. All sites in which a magnet has been used
-8. Sites and magnets in which a given part has been used
+7. All assemblies in which a magnet has been used
+8. Assemblies and magnets in which a given part has been used
 
 ```bash
 python ../apps/tutorials/queries.py
