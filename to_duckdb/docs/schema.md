@@ -4,8 +4,8 @@
 
 ```
 materials            physical properties of conductor alloys (rpe in Pa)
-parts                individual physical components (helix, ring, bitter, lead)
-magnets              magnet assemblies (insert, bitters, hybrid, …)
+parts                individual physical components (helix, bitter, supra, ring, screen, lead)
+magnets              groups of parts, by type: insert, bitters or supras
 magnet_parts         ordered parts within a magnet, with coil_index
 housing_config       wiring layout for a magnet housing (GR1/GR2 coil assignment)
 housing_config_versions  wiring changes of a housing over time: from valid_from
@@ -21,33 +21,43 @@ check_rules          check rules: expr, stat, tol, unit, tag; global, housing,
                      assembly or magnet level, optionally one housing version
 record_tags          tags attached to records: (record_table, record_key, tag, rule)
                      with the failing value and tolerance
-sites                operational configurations (housing, commissioning dates)
-site_magnets         magnets active in a site — positional & temporal metadata
-experiments          operational records (TSV files) attached to a site
-operationaldata      discovered archive files (TDMS/TXT) linked to a site, with type tag
-                     (IDs auto-assigned via sequence operationaldata_id_seq)
+assemblies           operational configurations (housing, commissioning dates)
+assembly_magnets     magnets active in an assembly — positional & temporal metadata
+experiments          operational records (pupitre TXT files) attached to an assembly
+operationaldata      discovered record files (TDMS/TXT) linked to an assembly, with type tag
+                     and start/end time (IDs auto-assigned via sequence operationaldata_id_seq)
 overview_records     processed overview file metadata (OverviewRecord, no raw data)
-users                one row per EXPERIENCES_LOG acronym, joined (fuzzy) with proposal
-                     data: research area, call number, access mode, housing used
+users                one row per EXPERIENCES_LOG session (acronym, housing, hstart, hstop),
+                     joined (fuzzy) with proposal data: research area, call number,
+                     access mode; experiments_ids / overview_records_ids link its records
 operation_log        audit trail — one row per crud.py/populate.py mutating call, with
                      status (ok/error) and minimal details (IDs via operation_log_id_seq)
 
 ── Operational statistics ───────────────────────────────────────────────────
 op_stats_processed   idempotency guard — which files have been ingested and with which bins
 op_run_scalars       per-run scalar totals: energy (billing), heat extracted, duration
-op_site_bin_stats    site-level field-bin distributions: Pmagnet, Ptot, tsb, teb, debitbrut
+op_assembly_bin_stats  assembly-level field-bin distributions: Pmagnet, Ptot, tsb, teb, debitbrut
 op_part_bin_stats    per-part field-bin distributions: Icoil, Ucoil, hoop_stress_proxy
 
+── Experiment statistics (same content, per experiments row) ────────────────
+exp_stats_processed     idempotency guard
+exp_run_scalars         per-experiment scalar totals
+exp_assembly_bin_stats  assembly-level field-bin distributions
+exp_part_bin_stats      per-part field-bin distributions
+
 ── Hoop-stress statistics ───────────────────────────────────────────────────
-hoop_stress_processed   idempotency guard — PK (experiment_id, bin_config); one row per
-                        processed (experiment, bin edge set); warns if bin config changes
+hoop_stress_processed   idempotency guard — PK (experiment_id, bin_config), but one bin
+                        configuration per experiment; stale_since / stale_reason mark
+                        results whose inputs changed
 hoop_stress_bin_stats   per-part stress-bin distributions: n_samples, sum_dt, sum_x_dt,
                         sum_x2_dt, min_x, max_x — PK (experiment_id, part_name, stress_bin_low)
 hoop_stress_fatigue     per-part rainflow cycle counts: n_cycles, sum_range3 (Miner proxy)
                         PK (experiment_id, part_name)
+hoop_stress_fatigue_bins  per-part rainflow matrix: cycle counts by (range, mean) bin
+                        PK (experiment_id, part_name, range_bin_low, mean_bin_low)
 ```
 
-The authoritative DDL is in [`schema.py`](../schema.py).
+The authoritative DDL is in [`schema.py`](../src/magnetdb_duckdb/schema.py).
 
 ---
 
@@ -149,7 +159,7 @@ Invariants not shown above:
 
 ### Status vocabularies
 
-`assemblies.status` — `AssemblyStatus` (`to_duckdb/enums.py`), derived, not
+`assemblies.status` — `AssemblyStatus` ([`enums.py`](../src/magnetdb_duckdb/enums.py)), derived, not
 free text:
 
 | Value | Meaning |
@@ -158,7 +168,7 @@ free text:
 | `in_operation` | Derived: `decommissioned_at IS NULL`. |
 | `disassembled` | Derived: `decommissioned_at` is set. |
 
-`magnets.status` / `parts.status` — `LifecycleStatus` (`to_duckdb/enums.py`),
+`magnets.status` / `parts.status` — `LifecycleStatus` ([`enums.py`](../src/magnetdb_duckdb/enums.py)),
 set directly (by insert, cascade, or `update-status`):
 
 | Value | Meaning |
@@ -191,34 +201,36 @@ populated from repeated `--attachment KIND=PATH` CLI flags.
 
 ---
 
-## site_magnets columns
+## assembly_magnets columns
 
 | Column | Type | Default | Description |
 |--------|------|---------|-------------|
-| `site_name` | VARCHAR | — | FK → sites |
+| `assembly_name` | VARCHAR | — | FK → assemblies |
 | `magnet_name` | VARCHAR | — | FK → magnets |
-| `z_offset` | DOUBLE | 0.0 | Axial offset of the magnet in the site (m) |
-| `r_offset` | DOUBLE | 0.0 | Radial offset of the magnet in the site (m) |
+| `z_offset` | DOUBLE | 0.0 | Axial offset of the magnet in the assembly [m] |
+| `r_offset` | DOUBLE | 0.0 | Radial offset of the magnet in the assembly [m] |
 | `parallax` | DOUBLE | 0.0 | Parallax angle |
-| `commissioned_at` | TIMESTAMP | NULL | When this magnet was commissioned in this site |
-| `decommissioned_at` | TIMESTAMP | NULL | When removed (NULL = still active) |
+| `commissioned_at` | TIMESTAMP | NULL | When this magnet was commissioned in this assembly (NULL = same as the assembly) |
+| `decommissioned_at` | TIMESTAMP | NULL | When removed (NULL = link still open) |
 | `metadata` | JSON | `{}` | Free-form key/value store |
+
+Primary key: `(assembly_name, magnet_name)`.
 
 ---
 
 ## coil_index
 
-The `magnet_parts.coil_index` column maps each helix or bitter part to its `Icoil_N` column in the operational TSV records:
+The `magnet_parts.coil_index` column numbers the coil parts of a magnet; for helix and bitter parts it gives the `Icoil<N>` column of the pupitre records:
 
 - Assigned 1-based, in the order parts appear in the magnet definition
-- Only `helix` and `bitter` parts receive a coil_index
-- `ring` and `lead` parts get `NULL`
+- Only `helix`, `bitter` and `supra` parts (`schema.COIL_TYPES`) receive a coil_index
+- `ring`, `screen` and `lead` parts get `NULL`
 
 Example query to retrieve the mapping:
 
 ```python
 import duckdb
-con = duckdb.connect("student_magnetdb.duckdb", read_only=True)
+con = duckdb.connect("magnetdb.duckdb", read_only=True)
 
 con.execute("""
     SELECT 'Icoil' || mp.coil_index AS column,
@@ -238,32 +250,32 @@ con.execute("""
 
 ---
 
-## Site JSON format
+## Assembly JSON format
 
-The JSON expected by `magnetdb.py site add` matches the format produced by `python_magnetapi`. The minimal required fields are:
+The JSON expected by `magnetdb.py assembly add` matches the format produced by `python_magnetapi`. Only `name` and a non-empty `magnets` list are required; a typical file is:
 
 ```json
 {
-    "name":              "M10_M19071101_13",
-    "status":            "in_operation",
+    "name":              "M10_A250429_00",
+    "status":            "disassembled",
     "housing":           "M10",
-    "commissioned_at":   "2025-11-12 00:00:00",
-    "decommissioned_at": "None",
+    "commissioned_at":   "2025-04-29 08:00:00",
+    "decommissioned_at": "2025-10-14 07:00:00",
     "magnets": [
         "M19071101",
         "M10Bitters"
     ],
     "records": [
         {
-            "name":        "M10_2025.11.13---09:14:21.txt",
+            "name":        "2025.04.30 - 13:06:03",
             "description": "",
-            "file":        "M10_2025.11.13---09:14:21.txt"
+            "file":        "2025.04.30 - 13:06:03.txt"
         }
     ]
 }
 ```
 
-Each entry in `magnets` is either a **plain string** (name only — positional fields default to `0.0`, metadata to `{}`) or a **dict** with the full `SiteMagnet` fields:
+Each entry in `magnets` is either a **plain string** (name only — positional fields default to `0.0`, metadata to `{}`) or a **dict** with the `assembly_magnets` fields:
 
 ```json
 "magnets": [
@@ -273,17 +285,21 @@ Each entry in `magnets` is either a **plain string** (name only — positional f
         "z_offset":           0.0,
         "r_offset":           0.0,
         "parallax":           0.0,
-        "commissioned_at":    "2025-11-12 00:00:00",
-        "decommissioned_at":  null,
+        "commissioned_at":    "2025-04-29 08:00:00",
+        "decommissioned_at":  "2025-10-14 07:00:00",
         "metadata":           {"current_max_A": 26000}
     }
 ]
 ```
 
 Notes:
+- The file must be named after the assembly: `M10_A250429_00.json` for the example above.
 - `magnets` contains magnet **names** — magnets must already be in the DB (or resolvable from a JSON file in the same directory).
-- `decommissioned_at` can be `"None"` or omitted for active sites.
-- `records` is inserted into the `experiments` table automatically; it can be an empty list `[]`.
+- `decommissioned_at` can be `null`, `"None"` or omitted for an active assembly.
+- `status` is derived from `decommissioned_at` (`in_operation` / `disassembled`), overriding the file's value, unless it is `in_study`.
+- `housing` is a `housing_config` name; a missing one is created from the JSON bundled with `python_magnetrun`.
+- Re-adding an existing assembly is accepted only with the same housing and magnets, and the same dates where the file gives them.
+- `records` is inserted into the `experiments` table automatically; it can be an empty list `[]` or omitted (`populate experiments` finds the files on disk).
 
 ---
 
