@@ -1,8 +1,8 @@
 # Plan: checks and tags for overview records (pupitre ↔ Overview)
 
-**Status (2026-12-07): approved, in progress. Step 3 done with the
-[lag method](#lag-method-decided-2026-12-07) decided that day. Next: the sign of
-the field and the time tolerance (user), then step 4.**
+**Status (2026-12-07): approved, in progress. Steps 1–6 done, see the
+[full run](#full-run-2026-12-07). Next: user review of its results, then the
+dashboard (steps 7–8).**
 
 Related:
 - [PLAN_file_check_rules.md](PLAN_file_check_rules.md): rules, tags and
@@ -126,6 +126,67 @@ tables.
      M10 2025-03-15, the reverse; M9 in February 2020, 14 % (5 pairs). To be
      looked at once all records are checked.
 
+4. (2026-12-07) Schema, rules, CLI and `check_overview_records.py`: to_duckdb
+   964 passed, 4 skipped, no expected failure left. Fields compared in absolute
+   value; time tolerance 1 % (user).
+5. (2026-12-07) `M9_Overview_260508-0900`: `lag_s` 0.2 s, ratio within 0.03 %
+   of 1, as expected.
+6. (2026-12-07) Full run on a scratch copy of
+   `magnetdb-2026-11-16-m8hybrid.duckdb`: the 2 813 records are done, see
+   [below](#full-run-2026-12-07). No overview rule is stored yet, so only the
+   field check and the lags were exercised. The database has no M19 record, so
+   that item could not be verified.
+
+### Full run (2026-12-07)
+
+| Housing | Agree | `Field_scale` > 0.5 % | `Field_time` > 1 % only | Not comparable |
+|---|---|---|---|---|
+| M10 | 817 | 132 | 34 | 162 |
+| M9 | 1157 | 60 | 29 | 223 |
+| M8 | 83 | 8 | 1 | 20 |
+| M5 | 25 | 23 | 6 | 24 |
+| M7 | 0 | 5 | 0 | 4 |
+| **All** | **2082** | **228** | **70** | **433** |
+
+Tags written: 228 `check:field_scale_mismatch`, 291 `check:field_time_mismatch`.
+
+**Causes found for the scale mismatches.** Factors fitted on one to three
+records per group, in G/A; on M10, GR1 feeds the Bitters and GR2 the insert, the
+reverse on M9.
+
+| Records | Finding |
+|---|---|
+| `M10_A251112_00` (56 of 56 comparable), `M10_A261102_00` (10 of 10, in service since 2026-11-02) | **Wrong insert factor in pigbrother**: 3.29 against 7.33 in the pupitre; same Bitters factor (3.41). With the same insert (M19071101) pigbrother used 7.34 in 2025, so the pupitre is very probably right. On 2026-11-16: 18.8 T against 30.0 T. The setting is to be checked on site |
+| `M10_A250429_00`, 17 of 19 | **Insert and Bitters opposed** (13 and 20–26 May, 16–24 September 2025). pigbrother subtracts the two contributions, the pupitre adds them, so the pupitre field is too high. On 16 records the sign of the voltages predicts the difference to 0.3 %; on the 17th (`250526-1853`) only one short pupitre file is concerned. See [PLAN_magnet_polarity.md](PLAN_magnet_polarity.md) |
+| `M10_A250429_00`, the 2 others | `250430-1306`: 0.457, as with the wrong insert factor above. `250723-1345`: first pupitre file only, not explained |
+| `M9_A200122_00` (20 of 22) | insert 7.48 (pigbrother) against 6.31, Bitters 4.60 against 4.25 |
+| `M9_A200220_00` (15 of 373) | July 2021: insert 4.87 against 7.17, Bitters 5.68 against 5.09 |
+| `M10_A210414_00` (10 of 10) | insert 2.94 against 3.44, Bitters 1.98 against 1.39: only 1 % apart on the total |
+| `M10_A210519_00` (9 of 42) | July 2021: insert 1.21 against 3.05, Bitters 7.84 against 7.70 |
+| M5 (23), M7 (5), M8 (8) and the other M9 / M10 records | not examined |
+
+For the M9 and M10 groups of 2020–2021, which system is right is not known.
+
+**Lags**: found for 2 956 of 3 962 pupitre files, median residual 0.09 % of the
+current range. Clocks about one hour apart: M9 and M10 in May–June 2020 (24
+records), **M5 from 8 to 13 July 2024 (11 records)** and `M8_Overview_241108-1011`.
+
+**Not comparable** (433 records):
+
+| Reason | Records |
+|---|---|
+| Current varies by less than 500 A: no lag | 208 |
+| No lag fits the current (residual > 2 %) | 97 |
+| Field never above 1 T | 35 |
+| No time overlap between the pupitre file and the Overview | 34 |
+| No field channel (33 of them M9 in 2019) | 30 |
+| Several of these, or Overview field at zero | 28 |
+| Unreadable: `M10_Overview_250922-1121`, an Overview of zero duration | 1 |
+
+**To look at in the database**: `M10_A260326_00` lists the Bitters only, but
+`M10_Overview_260624-2124` reaches 28 T with current in GR2 and an insert factor
+of 7.33. Its insert is probably missing.
+
 ## Lag method (decided 2026-12-07)
 
 ### Decision
@@ -217,8 +278,8 @@ Hence ±600 s, and the second search one hour away.
 
 ### Limits and open points
 
-- The p95 above is on the **current**; the field check and its time tolerance
-  are still to be measured (step 5).
+- The p95 above is on the **current**; for the field, see the
+  [full run](#full-run-2026-12-07).
 - 1.001732 is the value since late 2020; before, magnet-scipy finds 0.170 %, a
   difference of about 0.1 s/h.
 - Not checked: Spike files (1 s, too short for the mains test) and the Hybrid

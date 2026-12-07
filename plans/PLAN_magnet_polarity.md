@@ -44,13 +44,17 @@ Measured on 182 pupitre / Overview pairs of M8, M9 and M10 (2019–2026) and on
   enough.
 - pupitre and pigbrother voltages agree, except on `M8_Overview_230915-1446`
   (insert: negative in pigbrother, positive in the pupitre).
-- **Opposed magnets**: on M10 in May 2025 (`2025.05.20 - 13:43:09`,
-  `2025.05.24 - 11:56:22`, and part of `M10_Overview_250520-1640`) the insert
-  and the Bitters have opposite signs. The pupitre `Field` still adds the two
-  contributions (3.408 and 7.33 G/A), so it is probably too high there, and
-  with it the field statistics of these experiments.
-- On `M10_Overview_250520-1343`, the voltages give insert reversed, Bitters
-  direct; the signs fitted on `Champ_magn` give the opposite (question 1).
+- **Opposed magnets**: 18 records of `M10_A250429_00` (13 and 20–26 May,
+  16–24 September 2025) ran, wholly or partly, with the insert and the Bitters
+  at opposite signs. `Champ_magn` confirms it: there it is the *difference* of
+  the two contributions (Bitters 3.41 G/A on GR1, insert 7.335 G/A on GR2). The
+  pupitre `Field` still adds them, so it is **too high**: by 5 to 13 % for the
+  median of most of these records, 20 % and more at times. The field statistics
+  of these experiments are affected. The other assemblies were not searched.
+- In the three opposed records fitted (`M10_Overview_250520-1343`,
+  `250520-1640`, `250524-0934`), the voltages give insert reversed, Bitters
+  direct; `Champ_magn` has the two signs the other way round. When both magnets
+  have the same sign, the two sources agree (question 1).
 
 ## Decisions proposed
 
@@ -104,8 +108,11 @@ One commit per part (python_magnetrun, then to_duckdb); no push.
 ## Open questions
 
 1. **Opposed magnets on M10, May 2025:** which magnet was reversed, the insert
-   (voltages) or the Bitters (signs fitted on `Champ_magn`)? Proposal: trust the
-   voltages, and note the disagreement.
+   (voltages) or the Bitters (`Champ_magn`)? Rechecked on 2026-12-07 with the
+   wiring of M10 (GR1 Bitters, GR2 insert): the disagreement is real, not a
+   labelling error. It concerns only the overall direction of the field; both
+   sources agree that the magnets are opposed, and on the size of the field.
+   Proposal: trust the voltages, and note the disagreement.
 2. **Does `+` mean the same field direction on every housing?** If not, the sign
    would be stored relative to the usual wiring of each housing. The M8 file
    above may be a sensor wired the other way round in one of the two systems.
