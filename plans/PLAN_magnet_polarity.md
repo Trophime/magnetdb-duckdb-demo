@@ -27,7 +27,7 @@ Measured on 182 pupitre / Overview pairs of M8, M9 and M10 (2019–2026) and on
 | Quantity | Sign |
 |---|---|
 | Currents (`Idcct1–4`, `Courant_A1–A4`, `Courant_GR1/GR2`) | always positive, in both systems |
-| pupitre `Field` | always positive |
+| pupitre `Field` | always positive in these pairs; slightly negative at rest in older M5 and M7 files ([below](#negative-field-in-the-bins)) |
 | Overview `Champ_magn` | follows the polarity from 2023 on only |
 | **Magnet voltages**: pupitre `Ucoil<n>` (sums `UH`, `UB`), pigbrother `Tensions_Aimant/ALL_internes` (insert) and `ALL_externes` (Bitters) | **follow the polarity of each magnet** |
 
@@ -55,6 +55,31 @@ Measured on 182 pupitre / Overview pairs of M8, M9 and M10 (2019–2026) and on
   `250520-1640`, `250524-0934`), the voltages give insert reversed, Bitters
   direct; `Champ_magn` has the two signs the other way round. When both magnets
   have the same sign, the two sources agree (question 1).
+
+### Negative field in the bins
+
+Found while comparing the statistics scripts (ROADMAP A28), on the 6 510
+experiments of the same database. Both scripts sort the samples by **signed**
+field into bins that start at 0 T, so a sample with a negative field is in no
+bin: it is missing from `exp_assembly_bin_stats`, `exp_part_bin_stats` and their
+`op_*` equivalents.
+
+| Housing | Files concerned | Time in no bin | Share of the recorded time |
+|---|---|---|---|
+| M5 (2014–2017) | 145 | 29.0 h | 3.6 % |
+| M7 (2014–2017) | 132 | 29.6 h | 8.5 % |
+| M8 (2023–2025) | 6 | 0.08 h | 0.02 % |
+| M9, M10 | 2 | a few seconds | — |
+
+- Nearly all of it is time at rest, the field reading just below zero. Only 12
+  files (M7 7, M5 3, M8 2), 17 minutes in all, go below −0.1 T. Whether a magnet
+  was reversed in these 12 has not been checked.
+- `field_max`, `field_mean` and `field_median` use the signed field too: 40
+  experiments have a negative `field_max`.
+- The time with field on (`duration_field_on_s`) is settled separately, in A28.
+- To decide here, once the polarity is known: sort by absolute field (the time
+  at rest then goes to the 0–0.1 T bin), or keep the sign and add negative bins.
+  Either way the statistics of the files above must be computed again.
 
 ## Decisions proposed
 
@@ -123,8 +148,8 @@ One commit per part (python_magnetrun, then to_duckdb); no push.
 
 - Field of opposed runs: correct `Field` from the factors in use and the
   polarities, or mark the statistics of these experiments.
-- `field.abs()` against signed field in `compute_exp_stats.py` /
-  `compute_op_stats.py` (ROADMAP A28).
+- Negative field in the bin statistics and in `field_max` / `field_mean` /
+  `field_median`: see [above](#negative-field-in-the-bins).
 - Polarity in the dashboard (experiment and overview-record tables, File
   viewer), and in the build.
 - dmesg logs record the inverter polarity (`Polarité`): an independent source
