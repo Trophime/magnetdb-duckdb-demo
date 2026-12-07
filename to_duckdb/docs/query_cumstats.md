@@ -1,6 +1,6 @@
 # Cumulative statistics queries — `query_cumstats.py`
 
-`query_cumstats.py` is a **read-only** tool that aggregates pre-computed statistics stored in the `op_*` and `exp_*` tables. No raw record files are ever re-read.
+[`apps/tutorials/query_cumstats.py`](../../apps/tutorials/query_cumstats.py) is a **read-only** tool that aggregates pre-computed statistics stored in the `op_*` and `exp_*` tables. No raw record files are ever re-read.
 
 Two parallel families of subcommands are provided:
 
@@ -19,27 +19,30 @@ The relevant compute step must have been run before querying:
 
 - **Operational data** — `compute_op_stats.py` (see [statistics.md](statistics.md))
 - **Experiment data** — `compute_exp_stats.py` (same approach, `exp_*` tables)
-- **Hoop stress** — `magnetdb.py hoop-stress compute` (see [hoop-stress.md](hoop-stress.md))
+
+Hoop-stress results are not read here; see [hoop-stress.md](hoop-stress.md).
 
 ---
 
 ## CLI reference
 
+Run from `to_duckdb/`:
+
 ```
-python query_cumstats.py <subcommand> [options]
+python ../apps/tutorials/query_cumstats.py <subcommand> [options]
 ```
 
 ### Global options
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--db` | `student.duckdb` | Path to DuckDB file |
+| `--db` | `test-magnetdb.duckdb` | Path to DuckDB file |
 | `--assembly` | — | Assembly name (FK into `assemblies`) |
 | `--magnet` | — | Magnet name |
 | `--part` | — | Part name |
-| `--channels` | all | Comma-separated channel filter, e.g. `Ptot,tsb` |
+| `--channels` | all | Comma-separated channel filter, e.g. `Ptot,tsb` (ignored by `scalars` / `exp-scalars`) |
 | `--experiment` | all | Filter `exp-*` commands to a single experiment by name |
-| `--plot` | off | Save PNG bar charts alongside tabular output |
+| `--plot` | off | Show and save PNG bar charts alongside tabular output (`*-bins` commands) |
 
 ### Subcommands — operational data
 
@@ -66,26 +69,26 @@ python query_cumstats.py <subcommand> [options]
 ### Operational data
 
 ```bash
-DB=magnetdb.duckdb
+DB=$(ls -t magnetdb-*.duckdb | head -1)   # newest database
 
 # Scalar totals for an assembly (energy, heat, duration)
-python query_cumstats.py --db $DB --assembly M9_M19061901 scalars
+python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A190619_00 scalars
 
 # Scalar totals aggregated over all runs of a magnet
-python query_cumstats.py --db $DB --magnet M9Bitters scalars
+python ../apps/tutorials/query_cumstats.py --db $DB --magnet M9Bitters scalars
 
 # Field-bin distribution at assembly level — all channels, tabular
-python query_cumstats.py --db $DB --assembly M9_M19061901 assembly-bins
+python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A190619_00 assembly-bins
 
 # Selected channels with bar-chart PNG
-python query_cumstats.py --db $DB --assembly M9_M19061901 assembly-bins \
+python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A190619_00 assembly-bins \
     --channels Ptot,tsb --plot
 
 # Per-part stats for all parts of a magnet
-python query_cumstats.py --db $DB --magnet M9Bitters magnet-bins --plot
+python ../apps/tutorials/query_cumstats.py --db $DB --magnet M9Bitters magnet-bins --plot
 
 # Stats for a single part across all runs and assemblies
-python query_cumstats.py --db $DB --part M9Bi part-bins \
+python ../apps/tutorials/query_cumstats.py --db $DB --part M9Bi part-bins \
     --channels Icoil,hoop_stress_proxy --plot
 ```
 
@@ -93,25 +96,25 @@ python query_cumstats.py --db $DB --part M9Bi part-bins \
 
 ```bash
 # Scalar totals for an assembly from experiment records
-python query_cumstats.py --db $DB --assembly M9_M19061901 exp-scalars
+python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A190619_00 exp-scalars
 
 # Field-bin distribution at assembly level
-python query_cumstats.py --db $DB --assembly M9_M19061901 exp-assembly-bins
+python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A190619_00 exp-assembly-bins
 
 # Restrict to a single named experiment
-python query_cumstats.py --db $DB --assembly M9_M19061901 \
-    --experiment myrun_2024 exp-assembly-bins
+python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A190619_00 \
+    --experiment "2019.06.19 - 17:08:29" exp-assembly-bins
 
 # Per-part field-bin stats for a magnet (with plot)
-python query_cumstats.py --db $DB --magnet M9Bitters exp-magnet-bins --plot
+python ../apps/tutorials/query_cumstats.py --db $DB --magnet M9Bitters exp-magnet-bins --plot
 
 # Stats for a single part across all experiments
-python query_cumstats.py --db $DB --part M9Bi exp-part-bins \
+python ../apps/tutorials/query_cumstats.py --db $DB --part M9Bi exp-part-bins \
     --channels Icoil,hoop_stress_proxy --plot
 
 # Same part, restricted to one experiment
-python query_cumstats.py --db $DB --part M9Bi \
-    --experiment myrun_2024 exp-part-bins
+python ../apps/tutorials/query_cumstats.py --db $DB --part M9Bi \
+    --experiment "2019.06.19 - 17:08:29" exp-part-bins
 ```
 
 ---
@@ -122,38 +125,48 @@ python query_cumstats.py --db $DB --part M9Bi \
 
 ```
 ───────────────────────────────────────────────────────
-  Scalar statistics — M9_M19061901
+  Scalar statistics — M9_A190619_00
 ───────────────────────────────────────────────────────
-  Total duration                    1234.567  h  (42 files)
-  Field-on duration                  987.123  h  (42 files)
-  Electrical energy                   12.345  MWh  (42 files)
-  Heat extracted                       9.876  MWh  (42 files)
+  Field-on duration                    397.660  h  (192 files)
+  Total duration                       475.270  h  (192 files)
+  Electrical energy                   3905.357  MWh  (192 files)
+  Heat extracted                      4694.308  MWh  (192 files)
 ```
+
+Only these four channels are totalled: the other stored scalars (`field_max`, `teb_mean`, …) are per-run values that cannot be summed.
 
 ### Bin output (`assembly-bins`, `magnet-bins`, `part-bins` and `exp-*` variants)
 
 ```
-──────────────────────────────────────────────────────────────────────────
-  Ptot — assembly M9_M19061901
-  Bin (T)          Hours         Mean        Std        Min        Max
-──────────────────────────────────────────────────────────────────────────
-  0.0–5.0          12.340      123.456     10.234     98.000    145.000
-  5.0–10.0        234.560      456.789     23.456    300.000    600.000
+──────────────────────────────────────────────────────────────────────
+  Ptot — assembly M9_A190619_00
+  Bin (T)             Hours         Mean        Std        Min        Max
+──────────────────────────────────────────────────────────────────────
+  0.0–0.1            77.603        0.033      0.563      0.000     19.850
+  0.1–5.0            33.018        0.239      1.275      0.000     19.850
+  5.0–10.0           35.123        1.453      1.399      0.000     19.850
   ...
 ```
 
 ### Plot output (`--plot`)
 
-A `cumstats_<scope>_<channel>.png` file is written in the current directory for each channel. Assembly-level commands produce one figure per channel; part/magnet commands produce one figure per channel with one bar group per part.
+PNG files are written in the current directory:
+
+- assembly-level commands: one figure, `cumstats_assembly_<assembly>.png`, with one graph per channel. `assembly-bins` and `exp-assembly-bins` use the same name, so the second run overwrites the first;
+- magnet and part commands: one figure per channel, `cumstats_<scope>_<channel>.png` (e.g. `cumstats_magnet_M9Bitters_Icoil.png`), with one bar group per part.
 
 ---
 
 ## Python API
 
-The query functions can be imported and called directly:
+The query functions can be imported and called directly. The script is not part of the `magnetdb_duckdb` package, so its folder must be on the path (here from `to_duckdb/`):
 
 ```python
-import duckdb
+import sys
+
+from magnetdb_duckdb.cli_helpers import latest_db, open_db
+
+sys.path.insert(0, "../apps/tutorials")
 from query_cumstats import (
     # Operational
     query_scalars,
@@ -167,22 +180,22 @@ from query_cumstats import (
     query_exp_part_bins,
 )
 
-con = duckdb.connect("magnetdb.duckdb", read_only=True)
+con = open_db(latest_db())   # newest to_duckdb/magnetdb-*.duckdb, read-only
 
 # All functions return a pandas DataFrame.
-df_scalars   = query_scalars(con, assembly_name="M9_M19061901")
-df_assembly  = query_assembly_bins(con, "M9_M19061901", channels=["Ptot", "tsb"])
+df_scalars   = query_scalars(con, assembly_name="M9_A190619_00")
+df_assembly  = query_assembly_bins(con, "M9_A190619_00", channels=["Ptot", "tsb"])
 df_magnet    = query_magnet_bins(con, "M9Bitters")
 df_part      = query_part_bins(con, "M9Bi", channels=["Icoil"])
 
 # Experiment variants — identical signatures, extra experiment_name kwarg
-df_exp_assembly = query_exp_assembly_bins(con, "M9_M19061901", channels=["Ptot"])
-df_exp_part      = query_exp_part_bins(con, "M9Bi", experiment_name="myrun_2024")
+df_exp_assembly = query_exp_assembly_bins(con, "M9_A190619_00", channels=["Ptot"])
+df_exp_part     = query_exp_part_bins(con, "M9Bi", experiment_name="2019.06.19 - 17:08:29")
 
 con.close()
 ```
 
-All functions accept `channels: list[str] | None` to restrict output. The `exp_*` variants additionally accept `experiment_name: str | None`.
+The `*_bins` functions accept `channels: list[str] | None` to restrict output. The `exp_*` variants additionally accept `experiment_name: str | None`.
 
 ---
 
