@@ -18,10 +18,10 @@ Aggregation rules
 Usage
 -----
     # Cumulative scalars for an assembly (operational data)
-    python query_cumstats.py --db magnetdb.duckdb --assembly M9_M19061901 scalars
+    python query_cumstats.py --db magnetdb.duckdb --assembly M9_A190619_00 scalars
 
     # Field-bin histogram for an assembly (time + Ptot mean)
-    python query_cumstats.py --db magnetdb.duckdb --assembly M9_M19061901 assembly-bins
+    python query_cumstats.py --db magnetdb.duckdb --assembly M9_A190619_00 assembly-bins
 
     # Field-bin stats per magnet
     python query_cumstats.py --db magnetdb.duckdb --magnet M9Bitters magnet-bins
@@ -30,16 +30,16 @@ Usage
     python query_cumstats.py --db magnetdb.duckdb --part M9Bi part-bins
 
     # All of the above with plots
-    python query_cumstats.py --db magnetdb.duckdb --assembly M9_M19061901 assembly-bins --plot
+    python query_cumstats.py --db magnetdb.duckdb --assembly M9_A190619_00 assembly-bins --plot
 
     # Same queries for experiment data
-    python query_cumstats.py --db magnetdb.duckdb --assembly M9_M19061901 exp-scalars
-    python query_cumstats.py --db magnetdb.duckdb --assembly M9_M19061901 exp-assembly-bins
+    python query_cumstats.py --db magnetdb.duckdb --assembly M9_A190619_00 exp-scalars
+    python query_cumstats.py --db magnetdb.duckdb --assembly M9_A190619_00 exp-assembly-bins
     python query_cumstats.py --db magnetdb.duckdb --magnet M9Bitters exp-magnet-bins
     python query_cumstats.py --db magnetdb.duckdb --part M9Bi exp-part-bins
 
     # Filter experiment queries by experiment name
-    python query_cumstats.py --db magnetdb.duckdb --assembly M9_M19061901 --experiment myrun exp-assembly-bins
+    python query_cumstats.py --db magnetdb.duckdb --assembly M9_A190619_00 --experiment "2019.06.19 - 17:00:45" exp-assembly-bins
 """
 
 import argparse
@@ -62,9 +62,37 @@ except ImportError:
 # Scalar queries
 # ---------------------------------------------------------------------------
 
+# per-run scalars whose sum over the runs is meaningful
+ADDITIVE_SCALARS = ["duration_field_on_s", "duration_s", "energy_j", "heat_extracted_j"]
+
+
 def query_scalars(con, *, assembly_name: str | None = None,
                   magnet_name: str | None = None) -> pd.DataFrame:
-    """Total scalar stats across all processed files for an assembly or magnet."""
+    """Total scalar stats across all processed files for an assembly or magnet.
+
+    Only the channels of :data:`ADDITIVE_SCALARS` are returned: the other
+    stored scalars (means, maxima, sample counts, ...) cannot be summed.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open connection.
+    assembly_name : str, optional
+        Assembly to total; takes precedence over *magnet_name*.
+    magnet_name : str, optional
+        Magnet whose assemblies are totalled.
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        One row per channel: ``channel``, ``n_files``, ``total``
+        (energies and heat [J], durations [s]).
+
+    Raises
+    ------
+    ValueError
+        If neither *assembly_name* nor *magnet_name* is given.
+    """
     if assembly_name:
         where = "od.assembly_name = ?"
         params = [assembly_name]
@@ -87,9 +115,10 @@ def query_scalars(con, *, assembly_name: str | None = None,
         JOIN operationaldata od ON od.id = s.operationaldata_id
         {join}
         WHERE {where}
+          AND s.channel IN (SELECT unnest(?))
         GROUP BY s.channel
         ORDER BY s.channel
-    """, params).df()
+    """, [*params, ADDITIVE_SCALARS]).df()
 
 
 # ---------------------------------------------------------------------------
@@ -232,7 +261,33 @@ def query_part_bins(
 def query_exp_scalars(con, *, assembly_name: str | None = None,
                       magnet_name: str | None = None,
                       experiment_name: str | None = None) -> pd.DataFrame:
-    """Total scalar stats across all processed experiments for an assembly or magnet."""
+    """Total scalar stats across all processed experiments for an assembly or magnet.
+
+    Only the channels of :data:`ADDITIVE_SCALARS` are returned: the other
+    stored scalars (means, maxima, sample counts, ...) cannot be summed.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open connection.
+    assembly_name : str, optional
+        Assembly to total; takes precedence over *magnet_name*.
+    magnet_name : str, optional
+        Magnet whose assemblies are totalled.
+    experiment_name : str, optional
+        Restrict to this experiment.
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        One row per channel: ``channel``, ``n_experiments``, ``total``
+        (energies and heat [J], durations [s]).
+
+    Raises
+    ------
+    ValueError
+        If neither *assembly_name* nor *magnet_name* is given.
+    """
     if assembly_name:
         where = "e.assembly_name = ?"
         params: list = [assembly_name]
@@ -260,9 +315,10 @@ def query_exp_scalars(con, *, assembly_name: str | None = None,
         {join}
         WHERE {where}
           {exp_filter}
+          AND s.channel IN (SELECT unnest(?))
         GROUP BY s.channel
         ORDER BY s.channel
-    """, params).df()
+    """, [*params, ADDITIVE_SCALARS]).df()
 
 
 # ---------------------------------------------------------------------------
