@@ -32,10 +32,10 @@ Effort (relative, no calendar): S · M · L · XL · ? (not sizeable yet).
 
 | Track | Scope | Open items | Next step |
 |---|---|---|---|
-| [A](#a--data-pipeline-to_duckdb) | `to_duckdb` schema, CLI, compute pipelines | 26 | finish-and-deploy done (rebuild A21, checks A22, deployed 2026-11-23); `setup_simulation.py` done (A33); `export_inductance_matrix.py` done (A34); decide the M8 `TotalField` stats (A35) and A27 tolerances before or during testing; A32 and A26 now unblocked; code health: A31 first, A28 before A1, A29 before A3–A5 |
-| [B](#b--digital-twin--etl) | installations, run config, characteristics, Pupitre ETL, signatures, sessions | 17 steps | **decide the lag method** to resume the overview-record checks (paused since 2026-11-18); approve the flow-params phases; approve the D1 = a code and step R; field factors via magnettools after E1 |
+| [A](#a--data-pipeline-to_duckdb) | `to_duckdb` schema, CLI, compute pipelines | 27 | finish-and-deploy done (rebuild A21, checks A22, deployed 2026-11-23); `setup_simulation.py` done (A33); `export_inductance_matrix.py` done (A34); decide the M8 `TotalField` stats (A35) and A27 tolerances before or during testing; A32 and A26 now unblocked; code health: A31 first, A28 before A1, A29 before A3–A5 |
+| [B](#b--digital-twin--etl) | installations, run config, characteristics, Pupitre ETL, signatures, sessions | 17 steps | plan the implementation of the lag method (decided 2026-12-07, Q15) to resume the overview-record checks; approve the flow-params phases; approve the D1 = a code and step R; field factors via magnettools after E1 |
 | [C](#c--dashboards-appsdashboardsmagnetdb) | Dash app | 13 | approve the live M8 viewer (C14), then the cryogenic group (C15); tester issues from F7; shared viewer code (C11) before C9 and C10 |
-| [D](#d--python_magnetrun) | data-access library | 19 | commit or drop the `cli.py` fix (D18); bump the pin to `d882a6d` (D19); approve D17; D2 parquet ready to execute |
+| [D](#d--python_magnetrun) | data-access library | 20 | commit or drop the `cli.py` fix (D18); bump the pin to `d882a6d` (D19); approve D17; D2 parquet ready to execute |
 | [E](#e--python_magnetsetup--python_magnetgeo--python_magnetcooling) | setup / geometry / cooling libraries | 8 | three python_magnetsetup bugs fixed (E7); approve E1 (Supra) — unblocks A2, the M8 assemblies and their field factors; E6 lint and E8 on the same branch; check python_magnetdb's copy (E9) |
 | [F](#f--infrastructure-ci-packaging-deployment) | runner, apt depot, magnettools packaging, DB architecture, deployment | 10 | F7: testers (step 11); CAD / mesh toolchain for the numerical commissioning (F10); decide F5 (option F; simulation storage already decided, Q10); approve F1 → F2 → F3; write the F9 plan |
 | [G](#g--external-integrations--research) | external DBs/APIs, research items | 10 | mostly blocked on external input |
@@ -159,6 +159,7 @@ rename Track A) is recorded in [to_duckdb/plans/ROADMAP.md](to_duckdb/plans/ROAD
 | A34 | `export_inductance_matrix.py`: magnettools inductance matrix of an assembly as CSV (magnet-scipy F1); on M9_A230801_00 L_B = 1.858e-2 H, confirmed by the Archive identification in magnet-scipy (1.7–1.95e-2 H) | — (magnet-scipy `prompts/inductance_csv_from_duckdb.md`) | ✅ committed `1c25a2e` | S | real-magnettools test runs in the devcontainer, image `magnettools-db:1.2.6-5-amd64` (`8eb2585`) |
 | A35 | M8 field stats and history from `TotalField` instead of `Field` when the assembly holds a supra magnet (both M8 assemblies), in `compute_exp_stats.py` and `compute_op_stats.py`; reprocess M8 only (189 files) | — (to write) | 💡 user request 2026-11-23; `TotalField` exists only from 2025-05-16 (116 files; 73 before, 52 with field); 4 older files have `Field` > 34 T | S–M | decisions: files before 2025-05-16, where to record the column used, scope (overview records, labels), sign (A28) |
 | A36 | Read SUPERVISION / MAGNETS / LOGS from MySQL directly in the build (`EXPERIENCES_LOG`, `site_parameters`, cirrus) instead of the CSV exports | — (to write; overlaps A9 Phase 2 and the sessions plan) | 💡 user request 2026-11-23 | M | Q14 (live vs build-time); same connection code as C14 |
+| A37 | Times of Overview files and the records built from them: `t_start` is the minute of the file name and `t_end` uses the declared step (end off by −16 s median, 90 % −58 … +32 s); from 14 May to 16 June 2020 the pigbrother clock is also one hour off (29 M9/M10 records; 6 without the expected pupitre file, 4 of them with none) | — (to write; findings in [PLAN_overview_record_checks.md](plans/PLAN_overview_record_checks.md#lag-method-decided-2026-12-07)) | 💡 found 2026-12-07 | S–M | use `wf_start_time` and the corrected step; how to store a clock correction; rebuild of the 2020 records |
 
 **Order for the data-quality chain:** JSON dates ✅ → A15 ✅ → A16 ✅ → A21 rebuilds ✅ (11-05, 11-10, 11-16) → A22 checks ✅ → deployed to calcul18 ✅ (F7, 2026-11-23). Next: A27 and A35 (before or during testing), A32, A26.
 
@@ -181,7 +182,7 @@ the schema plan's own step R (header resolution order) is listed as **R (header)
 | Item | Plan | Evidence |
 |---|---|---|
 | Flow-params history: phase 0 items 1–2 (python_magnetcooling: pump model clamped at `Imax`, piecewise pump fit fixed; swapped hand-filled files); the rest awaits approval | [PLAN_flow_params_history.md](plans/PLAN_flow_params_history.md) | python_magnetcooling `9254d59` (pin `acdff56`), `ba54c06` |
-| Overview-record checks: plan approved, steps 1–2 done, step 3 written but **stopped for re-plan** (both cross-correlation lag methods biased toward 0; least squares over ±300 s exact) | [PLAN_overview_record_checks.md](plans/PLAN_overview_record_checks.md) *(uncommitted)* | 2026-11-18; code and tests uncommitted in python_magnetrun and `to_duckdb/tests` |
+| Overview-record checks: plan approved, steps 1–2 done, step 3 written with a biased lag method; **method decided 2026-12-07**: pigbrother drift (0.173 %) removed per file, then least squares | [PLAN_overview_record_checks.md](plans/PLAN_overview_record_checks.md#lag-method-decided-2026-12-07) | `39d28ce` (python_magnetrun), to_duckdb tests committed as expected failures (`8c0b425`) |
 | L5 revised: `simulation_results` (kept results only, admin import, UUID) instead of DuckDB `simulations` / `simulation_currents`; L3 `simulation_uid` | [PLAN_digital_twin_schema.md](plans/PLAN_digital_twin_schema.md) | `2f7aa0c` |
 
 ### Done since the 2026-11-07 snapshot
@@ -225,7 +226,7 @@ the schema plan's own step R (header resolution order) is listed as **R (header)
 | R | Sessions follow-up: find the pigbrother run log (`pigbrother_runlog` in `summary.json` / `sessions.json`); other follow-ups (archive size threshold, `power_end`, range cache, overview continuation rule) | [PLAN_session_records.md §Follow-up step R](plans/PLAN_session_records.md#follow-up-step-r-pigbrother-runlog-path-proposed-2026-10-23) | 📝 step R awaiting approval; other follow-ups need decisions | sessions ✅ | — |
 | S1 | Signature regime robustness study (incl. lag Side A vs Side B, robust `Field` signature) | [PLAN_signature_regime_robustness.md](apps/dashboards/magnetdb/plans/PLAN_signature_regime_robustness.md) | 📝 methodology approved, not run | — | tooling location; RDP vs PELT; test-file set |
 | S2 | Fill `overview_records.signatures`/`plateaux`/`sync_info` with real output | to write | 💡 | S1 | — |
-| S3 | `teb` as a time series, shifted by stored lag | to write | 💡 | S2 | one-offset-per-file assumption |
+| S3 | `teb` as a time series, shifted by stored lag | to write | 💡 | S2 | one offset per file holds only once the pigbrother drift is removed (Q15) |
 | 1 | Pupitre ETL spec v1 | [PLAN_pupitre_etl_spec.md](plans/PLAN_pupitre_etl_spec.md) | 🔄 parts A and B committed with D1 = b (opt-in path). D1 = a (revised 2026-11-05) documented, its text aligned with the wiring and rules naming on 2026-11-07 (check rules keep the housing-version axis); its code awaits approval. The current-check tolerance during transients is covered by the file-check rules (`p99_abs`). Follow-ups, each needing its own plan: re-export specs when a housing version is added, raw pupitre view in `file_viewer` (`etl_checks` in the dashboards: done by the file-check rules step 6) | H, R (header) | none |
 | 1 (rules) | File-check rules steps 5–7: M9 rules on a copy of the new DB (tolerances measured first), dashboard tag colours and tooltips, docs (`to_duckdb/docs/schema.md`, python_magnetrun README) | [PLAN_file_check_rules.md](plans/PLAN_file_check_rules.md) | ✅ 2026-11-13: step 5 (2026-11-07; rules superseded by A25 revision 2), step 6 as revised 2026-11-12 (`28c0601`), step 7 (`6234061`); the tags themselves are reviewed in A27 | 1 | — |
 | 1b | Supra current `IS` for M8; hybrid loading moved into python_magnetrun | outline in [PLAN_pupitre_etl_spec.md](plans/PLAN_pupitre_etl_spec.md) | 💡 outline agreed | 1 | #27 Hybrid ↔ pupitre clock lag (M8 work started, `00e6467`; cirrus notes give a measured offset method) |
@@ -238,7 +239,7 @@ the schema plan's own step R (header resolution order) is listed as **R (header)
 | 6 | Phase 4: ODE config builder (magnet_scipy inputs) | to write | 💡 | 2c, 5, S2 | `materials.alpha`; empty signatures until S2 |
 | 7 | Phases 5–7: storage, L4 digital variants, L5 simulations | to write | 💡 | 5, 6 | #10 rustfs instance (shared with **D3**); online sim ↔ live comparison is also the "robot" role of F5 option F |
 | — | Commissioning measurements + numerical companion | [PLAN_commissioning_numerical_companion.md](plans/PLAN_commissioning_numerical_companion.md) | ❌ superseded — §1 merged into step 5 | — | — |
-| 1 (overview checks) | Rule checks on the Overview channels of each overview record, Field ↔ `Champ_magn` cross-check, one clock lag per pupitre file in `sync_info`; tags colour the overview-record tables | [PLAN_overview_record_checks.md](plans/PLAN_overview_record_checks.md) *(uncommitted)* | 🔄 paused at step 3 since 2026-11-18 | 1 (rules) ✅ | **lag method** ([Q15](#open-questions)); the same choice serves S1, #27 and magnet-scipy D1 / D4 |
+| 1 (overview checks) | Rule checks on the Overview channels of each overview record, Field ↔ `Champ_magn` cross-check, one clock lag per pupitre file in `sync_info`; tags colour the overview-record tables | [PLAN_overview_record_checks.md](plans/PLAN_overview_record_checks.md) | 🔄 paused at step 3; lag method decided 2026-12-07, implementation to plan | 1 (rules) ✅ | implementation plan; the same method serves S1 and magnet-scipy D1 / D4 (#27: Hybrid clock not checked) |
 | L3 flow params | Water-flow parameters per magnet: reference from the commissioning runs, check per experiment, refit, history (pump law vs hydraulics) | [PLAN_flow_params_history.md](plans/PLAN_flow_params_history.md) | 📝 phase 0 items 1–2 done; phases 1–5 await approval | — | supersedes the L3 "Flow parameters" section; magnet-scipy `flow_params_check.md`, `flow_probe_faults.md` |
 | L3 FF magnettools | Field factor per magnet (field per unit current [T/A]) from the magnettools bindings, as intrinsic / in-situ L3 rows (`source = magnettools`), compared with the factors in use (MAGFILE, fits of pupitre `Field`) | — (to write; findings in [PLAN_header_field_factor_study.md](plans/PLAN_header_field_factor_study.md)) | 💡 user request 2026-11-23 | **E1** (M8 supra), magnettools in the environment (F4) | which magnettools call; report first or DB rows; feeds magnet-scipy M4 and M8-B; reuses A34's chain |
 
@@ -423,6 +424,7 @@ Only open and recent streams are listed here. Completed history lives in
 | D17 | Last lint findings: one B007 false positive in `readers/csv_readers.py` (`# noqa` with a reason); exclude the nested `python_magnetcooling` submodule from ruff (its 22 findings belong to E6); test suite before and after | — (plan given in session 2026-11-16, no plan file) | 📝 awaiting approval | S | — ; `.pre-commit-config.yaml` still pins ruff `v0.4.0` (`.venv` has 0.17.4) |
 | D18 | `analysis/cli.py`: combined analysis crashed on `d[5].empty` (hybrid incidents are a dict), seen on 2026-11-22 after `summary.json` was written; fix and test in the working tree | — | 🔄 **uncommitted** | S | commit with a test run, or drop |
 | D19 | Bump the superproject pin from `9bc23e8` to `d882a6d` (flow-params compute fix); the checkout is already there | — | 💡 | S | with the next python_magnetrun commit (D18 or the overview checks) |
+| D20 | TDMS half-sample offset: `TdmsReader.t_offsets` gives 1/240 s to every group of an Archive file, but the high-voltage groups (`Haute_Tension`, `HT_Courant`) have a step of 0.1 or 0.5 s (half: 0.05 or 0.25 s) | — | 💡 found 2026-12-07 | S | derive the offset from `wf_increment` of each group; Overview and the 120 Hz groups unchanged |
 
 Archive TDMS files log formula warnings (`Référence_GR2 = Référence_A3 +
 Référence_A4`, variables missing in `M9_Archive_*`); seen during F7, a
@@ -617,7 +619,7 @@ meet:
 |---|---|---|
 | F1 — inductance CSV from DuckDB (`prompts/inductance_csv_from_duckdb.md`) | A34 `export_inductance_matrix.py` | the script is F1's implementation; L_B confirmed by the Archive identification (`85048af`) |
 | `prompts/numerical_commissioning_M23072801.md` (FE R and L of M9_A230801_00) | A33 `setup_simulation.py` (option A there), E7, F10 | setups done; CAD / mesh toolchain next; R tables after the materials clean-up |
-| D1 `ode-config` / D4 clock lag ("D1 estimates the lag by cross-correlation") | B overview-record checks, S1, #27 | the cross-correlation bias found here (Q15) applies there too |
+| D1 `ode-config` / D4 clock lag ("D1 estimates the lag by cross-correlation") | B overview-record checks, S1, #27 | cross-correlation is biased toward 0: use the method of Q15. The drift comes from magnet-scipy `benchmarks/clock_alignment`, confirmed here on raw files (mains frequency) |
 | D3 — results in DuckDB | L5 `simulation_results` | revised 2026-11-25 (`2f7aa0c`, `e440aa7`) |
 | M4 (field demand → reference currents), M8 stage B (screens ρ(T, \|B\|)) | B "L3 FF magnettools" | same magnettools chain as A34 |
 | M3 — temperature coefficient | data issue #7, `materials.alpha`; Postgres materials extraction (12 materials missing in the live python_magnetdb DB, mixed `t_ref`) | blocks trustworthy FE R tables |
@@ -769,11 +771,14 @@ They are listed here and **were not edited**.
     `site_parameters`, cirrus; live `bdd` and HYBRIDE, recommended); a
     read-only MySQL account and a Podman secret for calcul18; keep a CSV
     fallback for offline work?
-15. **B overview checks** — lag method: least squares over ±300 s
-    (recommended; exact on the synthetic case) instead of the two
-    cross-correlation methods of `synchronization.py` (biased toward 0 on
-    finite plateau windows)? The answer also applies to S1 (Q5), #27 and
-    magnet-scipy D1 / D4.
+15. ~~**B overview checks** — lag method: least squares over ±300 s instead
+    of the two cross-correlation methods of `synchronization.py`?~~
+    **Resolved 2026-12-07** ([details](plans/PLAN_overview_record_checks.md#lag-method-decided-2026-12-07)): remove the pigbrother drift
+    first (time since the start of each file divided by 1.001732), then one
+    offset per pupitre file by least squares over ±600 s, tried again one
+    hour away; offset, drift and residual stored; TDMS reader unchanged.
+    Median residual 9 A, against 61 A with a constant lag. Applies to S1 (Q5)
+    and magnet-scipy D1 / D4; the Hybrid clock (#27) is not checked.
 16. **C15** — which HYBRIDE channels for the cryogenic group (one category per
     table, or a tag list with units for `PT`, `HL`, `FT`, `VT`,
     `ValvesAnalog`)? Is the pupitre ↔ HYBRIDE clock lag the same as the
@@ -802,7 +807,7 @@ the work now runs in two lanes that barely touch each other.
 
 | # | Operations lane | Numerics lane |
 |---|---|---|
-| 1 | **Secure the uncommitted work:** the lag method ([Q15](#open-questions)) to resume the overview-record checks; D18 (`cli.py`); D19 (pin `d882a6d`); `python_magnetrun/wrongdata.txt` | ✅ **A34:** `create_Bstack` / `pair_tube_inductances` in `my-magnettools` (1.2.6-5), then `export_inductance_matrix.py` (`1c25a2e`) |
+| 1 | **Secure the uncommitted work:** the overview-record checks with the lag method decided on 2026-12-07 ([Q15](#open-questions)); D18 (`cli.py`); D19 (pin `d882a6d`); `python_magnetrun/wrongdata.txt` | ✅ **A34:** `create_Bstack` / `pair_tube_inductances` in `my-magnettools` (1.2.6-5), then `export_inductance_matrix.py` (`1c25a2e`) |
 | 2 | **Before or during testing** ([Q19](#open-questions)): A27 (tag tolerances), A35 (M8 `TotalField`), Q13 (records key, client IPs) | **F10:** CAD / mesh toolchain, then magnet-scipy's numerical commissioning on the A33 setups (L_H, L_B, M_HB). Any time, no toolchain: the Archive identification on ECO runs in magnet-scipy (L_H, M_HB) |
 | 3 | **MySQL sources:** C14 (live viewer) → C15 (cryogenic group) → A36 (build-side reads, A9, sessions) | **python_magnetsetup branch:** E1 (Supra), E6 (lint), E8; check python_magnetdb's copy (E9) |
 | 4 | **While the testers work:** A32 (`teb` = 0), A26 (hybrid files in `operationaldata`), tester issues; the flow-params phases | **After E1:** field factors via magnettools; A2 → hoop stress (A22); FE R tables after the materials clean-up (data issue #7) |
@@ -872,7 +877,7 @@ Every plan and notes file in the workspace, mapped to its track.
 | [PLAN_missing_dates.md](plans/PLAN_missing_dates.md) | A16 ✅ (2026-11-02) |
 | [PLAN_operation_log_coverage.md](plans/PLAN_operation_log_coverage.md) | A18 ✅ |
 | [PLAN_overview_mode_gr_mapping.md](plans/PLAN_overview_mode_gr_mapping.md) | A ✅ data issue #17 (2026-11-12) |
-| [PLAN_overview_record_checks.md](plans/PLAN_overview_record_checks.md) | B "1 (overview checks)" 🔄 paused at step 3 *(uncommitted)* |
+| [PLAN_overview_record_checks.md](plans/PLAN_overview_record_checks.md) | B "1 (overview checks)" 🔄 paused at step 3; lag method decided (Q15) |
 | [PLAN_overview_records_from_operationaldata.md](plans/PLAN_overview_records_from_operationaldata.md) | A24 ✅ (phase G 2026-11-13) |
 | [PLAN_pigbrother_pupitre_current_channels.md](plans/PLAN_pigbrother_pupitre_current_channels.md) | D ✅ (data issue #17) |
 | [PLAN_pupitre_checks_file.md](plans/PLAN_pupitre_checks_file.md) | A25 ✅ |

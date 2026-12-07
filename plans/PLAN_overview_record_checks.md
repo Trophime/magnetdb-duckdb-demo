@@ -1,6 +1,8 @@
 # Plan: checks and tags for overview records (pupitre ↔ Overview)
 
-**Status (2026-11-18): approved, in progress.**
+**Status (2026-12-07): approved, in progress; paused at step 3. The lag method
+is decided ([Lag method](#lag-method-decided-2026-12-07)); its implementation
+needs its own approved plan.**
 
 Related:
 - [PLAN_file_check_rules.md](PLAN_file_check_rules.md): rules, tags and
@@ -8,7 +10,9 @@ Related:
   for `operationaldata`" (Overview part only) and "Cross-source checks".
 - [PLAN_header_field_factor_study.md](PLAN_header_field_factor_study.md):
   `Champ_magn` [mT] = `Field` [T] × 1000 by design; clock lag pupitre ↔
-  pigbrother (+33 s on `M9_Overview_260508-0900`).
+  pigbrother (+33 s on `M9_Overview_260508-0900`, an average over the drift).
+- magnet-scipy `benchmarks/clock_alignment/README.md` (2026-12-03): offsets
+  and drifts of the pupitre, pigbrother, Cirrus and dmesg clocks.
 
 ## Goal
 
@@ -26,7 +30,7 @@ tables.
 | Channel naming (option A) | Overview columns renamed to their pupitre alias (`Courant_A1`→`Idcct1`, `Champ_magn`→`Field`, converted to the pupitre unit); channels without an alias keep their bare name (`Tension_A1`), so `Tension_A1 - Tension_A2` only needs a `rule add`. Bare names are unique within the Overview groups |
 | Overview rules | `check_rules` rows with `applies_to='overview_records'`, `sources=['overview']`; existing stats (`max_abs`/`p99_abs`/`mean_abs`) on the record's Overview files joined end to end; same precedence (global/housing/assembly/magnet) |
 | Rule identity | `applies_to` is part of a rule's identity (`_SAME_RULE`, `remove_rule`): an overview rule never replaces a pupitre rule of the same name |
-| Lag | One lag per pupitre file against the record's Overview data, `Idcct1`/`Courant_A1` (fallback `Idcct3`/`Courant_A3`), `resample_1s`. Stored in `sync_info["pupitre_lags"][<file>] = {lag_s, method, reference}` or `{error}`; other `sync_info` keys untouched |
+| Lag (revised 2026-12-07) | pigbrother drift removed per Overview file, then one offset per pupitre file by least squares on `Idcct1`/`Courant_A1` (fallback `Idcct3`/`Courant_A3`); see [Lag method](#lag-method-decided-2026-12-07). Stored in `sync_info["pupitre_lags"][<file>]`: offset, drift used, residual, reference, or `{error}`; other `sync_info` keys untouched |
 | Cross-check | Built-in, Field only. Each pupitre file shifted by its lag, Overview `Field` interpolated onto it, rows with `\|Field\| > 1 T`. Per file: scale = `\|median(ratio) − 1\|` ≤ 0.5 %; time = `p95(\|ΔB\|/\|Field\|)` ≤ tol (measured in step 5). **Worst file**: the record fails if any file fails; its value is the worst file's. A file without rows above 1 T, with an all-zero Overview field, or whose lag fails is `ok: None` and does not count; the record is `ok: None` only when every file is |
 | Cross-check tags | Seeded by `ensure_schema`: `check:field_scale_mismatch` `#cff4fc` severity 2, `check:field_time_mismatch` `#f7d6e6` severity 1 |
 | Storage | `overview_records.checks JSON DEFAULT '[]'`, `overview_records.checked_at TIMESTAMP`; `record_key` = `filename` |
@@ -63,7 +67,7 @@ tables.
 5. Measure on a scratch copy of `magnetdb-2026-11-16.duckdb` (latest DB; 2 813
    non-merged records with Overview + pupitre: M10 1145, M9 1469, M8 112,
    M5 78, M7 9; 3 083 Overview + 3 963 pupitre files, all resolved through
-   `operationaldata`) → verify: lag ≈ +33 s and ratio ≈ 0.9997 on `M9_Overview_260508-0900`; distributions. **Stop: user sets the time tolerance.**
+   `operationaldata`) → verify: offset ≈ 0 s after drift removal and ratio ≈ 0.9997 on `M9_Overview_260508-0900`; distributions. **Stop: user sets the time tolerance.**
 6. Full run on the scratch copy → verify: tags, `pupitre_lags`, M19 `ok: None`.
 7. Dashboard tests first → verify: they fail.
 8. Helpers, queries, pages, `.po` → verify: tests pass; user checks the running app.
@@ -90,3 +94,95 @@ tables.
    Overview); a least-squares search over ±300 s gives 33 s exactly (rms
    0 A). Unnormalised correlation of finite windows of plateau signals
    favours small shifts.
+
+   Since then, `record_checks.py` is committed in python_magnetrun
+   (`39d28ce`), still with `resample_1s`. The to_duckdb tests are committed as
+   expected failures (`xfail(strict=True)`) in `test_tags.py` and
+   `test_schema.py`; `test_check_overview_records.py` needs the module of
+   step 4.
+
+## Lag method (decided 2026-12-07)
+
+### Decision
+
+1. **Remove the drift.** The time since the start of **each** Overview file is
+   divided by 1.001732, before the files of a record are joined (the drift
+   starts again at each file).
+2. **One offset per pupitre file**, by least squares on the current over
+   ±600 s; tried again one hour away when the fit is poor.
+3. **Store** the offset, the drift used and the residual of each file.
+4. **In the lag step only.** The TDMS reader keeps returning the times
+   declared in the file.
+
+This replaces the constant lag by least squares over ±300 s recommended on
+2026-11-18 (ROADMAP Q15).
+
+### The drift is in the files, not in their reading
+
+magnet-scipy found that pigbrother time runs fast by 0.173 % (6.23 s/h) within
+a file, the same on M8, M9 and M10, Overview and Archive. Both projects read
+TDMS files with python_magnetrun, so the reading was checked on 2026-12-07:
+
+- `t = i · wf_increment + wf_start_offset` (`addTdmsTime`): the step comes from
+  the file (1 s, 1/120 s, 1/4800 s). Only the offset is set by file type
+  (0.5 s Overview, 1/240 s Archive), which cannot produce a drift.
+- On 3 Overview files (2020, 2024, 2026) the reader returns exactly the stored
+  values, none lost or repeated.
+- **Mains frequency**, raw files read with nptdms: in 81 Default and ManuelTrig
+  captures of M8, M9 and M10 (2013–2026), the 50 Hz grid appears at
+  49.9135 ± 0.0026 Hz. A step 0.1732 % too long predicts 49.9135 Hz; a correct
+  one, 50 Hz. This uses no computer clock and no pupitre data.
+- Write time of 437 Archive files: earlier than the nominal end by 6.0 s per
+  hour of recording (95 % interval 5.6–6.2). Inconclusive on Overview files,
+  which are written after a delay that depends on their length.
+
+So pigbrother samples at about 4808 Hz and declares 4800 Hz. Default and
+ManuelTrig files are affected too.
+
+### Why a constant lag is not enough
+
+On `magnetdb-2026-11-16-m8hybrid.duckdb` (4 233 pupitre / Overview pairs), the
+drift over the common time exceeds 6 s for half of the pairs and 30 s for 22 %.
+On `M9_Overview_260508-0900` the lag grows from 0 to 49 s: the +33 s measured
+before is an average; the offset is −0.2 s once the drift is removed.
+
+Test on 181 pairs of at least 30 min common time (M8 25, M9 90, M10 66; 2019–2026,
+records with one Overview file), medians:
+
+| Method | Residual on the current (rms) | p95 of the relative difference (rows above 1 T) |
+|---|---|---|
+| `resample_1s` (current code; 30 of the pairs) | 174 A | — |
+| least squares, constant lag, ±300 s | 61 A | 3.1 % |
+| **drift removed, then least squares** | **9 A** | **0.24 %** |
+
+- Removing the drift is better on 99 % of the pairs; p95 is below 1 % for 95 %
+  of them, against 10 % with a constant lag.
+- The median lag given by `resample_1s` is 0 s, where least squares gives
+  21 s: the bias seen on synthetic data is confirmed.
+
+### Offsets, and the search range
+
+| Period | Offset after drift removal (pupitre time + offset = pigbrother time) |
+|---|---|
+| M9, M10, most periods | within about 1 s |
+| 2020 Q1 | +221 s, both housings |
+| 14 May – 16 June 2020 | **−3378 s**: +222 s, and the summer-time hour missing on the pigbrother clock. Fitted on 3 files; 29 Overview files (M9 20, M10 9) have their pupitre file about 56 min later |
+| 2022 | pupitre clocks walking, up to some ±200 s |
+| from mid-2026 | pigbrother clock sliding by about −1 s/day, with resets; down to −33 s |
+| M8, 2022–2026 | wanders between −253 and +170 s in the sample (−191 s on 2026-10-30) |
+
+Hence ±600 s, and the second search one hour away.
+
+### Limits and open points
+
+- The p95 above is on the **current**; the field check and its time tolerance
+  are still to be measured (step 5).
+- 1.001732 is the value since late 2020; before, magnet-scipy finds 0.170 %, a
+  difference of about 0.1 s/h.
+- Not checked: Spike files (1 s, too short for the mains test) and the Hybrid
+  clock (#27).
+- The stored times of Overview files (`operationaldata.t_start` / `t_end`) have
+  two errors: the start is the minute of the file name (37 s early, median of
+  627 files), and the duration uses the declared step. The end is off by −16 s
+  (median; 90 % between −58 and +32 s), more when the clock itself is wrong.
+  They are used to attach files to records (ROADMAP A37).

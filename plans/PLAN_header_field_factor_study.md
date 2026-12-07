@@ -99,7 +99,11 @@ indicator, not as a decision rule.
   in `pigbrother-defs.json` is wrong.
 - Clock lag **pupitre ↔ pigbrother: +33 s** on this file (pupitre time +
   lag = pigbrother time). The remaining differences (rms 115 mT, up to
-  0.54 T) are timing on ramps. This lag varies from file to file; it is
+  0.54 T) are timing on ramps. *(2026-12-07: pigbrother time runs fast by
+  0.173 %, so the lag grows from 0 to 49 s over this file; +33 s is an average,
+  and the offset is −0.2 s once the drift is removed. See
+  [PLAN_overview_record_checks.md](PLAN_overview_record_checks.md#lag-method-decided-2026-12-07).)*
+  This lag varies from file to file; it is
   handled per overview record (see [Lag estimation](#lag-estimation-its-own-step-before-any-cross-system-comparison)).
 - **Consequence: neither pupitre nor pigbrother records a measured field**
   (at least not in the overview's `Courants_Alimentations` group). Only
@@ -266,8 +270,8 @@ Uses quantities the systems compute identically:
 The lags vary from file to file, which is why `overview_records` attaches
 the pupitre, pigbrother and Hybrid files of a run before the lag is
 computed: they are stored per overview record in `sync_info` (S2). The
-study reuses them when filled and estimates them otherwise (per hour if a
-drift shows up), with the residual as a quality indicator. These lags also
+study reuses them when filled and estimates them otherwise (pigbrother drift
+removed first, 0.173 %), with the residual as a quality indicator. These lags also
 feed S3 and step 1b.
 
 ### Measured field factors (stage 2, blocked)
