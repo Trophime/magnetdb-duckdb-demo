@@ -1,6 +1,7 @@
 # Plan: packaging fixes, then shared viewer code (ROADMAP C11)
 
-**Status (2026-12-07): approved, with step 12 added; in progress.**
+**Status (2026-12-07): approved, with step 12 added; paused after step 4.
+Next: step 5 (zoom and cursors).**
 
 Related:
 - [REVIEW_readability_maintainability.md](../../../../REVIEW_readability_maintainability.md) §1 (copied
@@ -186,8 +187,8 @@ listed above.
 
 ## Defects found
 
-Steps 1–11 keep them as they are. Step 12 fixes defects 1 and 2; defect 3 stays
-open.
+Steps 1–11 keep them as they are. Step 12 fixes defects 1 and 2; defects 3
+and 4 stay open.
 
 1. **`I_BOB` uses the default database.** `file_viewer.py` calls
    `assembly_has_supra` and `get_hybrid_khz_source` without the selected
@@ -197,6 +198,11 @@ open.
    leaves it out; with only `I_BOB` checked, the button does nothing.
 3. **`MAGNETDB_DISPLAY_TZ` is ignored** when a zoom range is converted to UTC:
    `Europe/Paris` is written in the pages.
+4. **Elapsed time crashes on some records** (found in step 3).
+   `_resolve_t0_reference` in `overview_records.py` and `defaults_spikes.py`
+   tests `info.get(key) or []` on a NumPy array, which raises `ValueError`
+   when the array is empty or has several files. It happens with `t` as the
+   x-axis (on Overview records, only with incidents shown).
 
 ## Assumptions and open questions
 
@@ -211,4 +217,27 @@ open.
 
 ## Results
 
-(none yet)
+1. (2026-12-07) `ef97652`: editable `to_duckdb` in both setup scripts; checked
+   in a temporary venv.
+2. (2026-12-07) `f51decf`: the dry run changes no third-party package.
+3. (2026-12-07) `00f73a6`: `viewer_pages_test.py`, 35 tests, pass on the
+   unchanged code. The dump covers the callback wiring, the layouts and 1,939
+   callback outputs (newest database, `magnetdb-2026-11-16-m8hybrid.duckdb`,
+   read-only); two runs are identical. 84 outputs are the error of defect 4.
+4. (2026-12-07) File viewer ids renamed: wiring, layouts and outputs identical
+   apart from the names.
+
+**To resume.** The comparison scripts and the baseline are in
+`~/magnetdb-checks/shared_viewer_code/` (outside the repository). From this
+dashboard's folder, with `K` that folder, `DB` the same database and `OUT` a
+temporary folder (a run takes about 4 minutes):
+
+```bash
+PY=../../../.venv/bin/python
+$PY $K/dump.py src $OUT/new $DB tests
+$PY $K/layouts.py src $OUT/layout.json $DB
+$PY $K/cmp.py $K/base1 $OUT/new $K/layout0.json $OUT/layout.json
+```
+
+Expected: 0 wiring pages differing (step 5: only "Clear cursors" of the 3
+viewers), layouts equal, 0 outputs differing.
