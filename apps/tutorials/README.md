@@ -1,10 +1,16 @@
 # Tutorials
 
-Standalone scripts and notes for exploring the student MagnetDB DuckDB
-without the full MagnetDB / Django infrastructure.
+Standalone scripts for exploring the student MagnetDB DuckDB without the full
+MagnetDB / Django infrastructure.
 
-All scripts can be run from the `to_duckdb/` directory and default to
-`magnetdb.duckdb` in that directory.
+They import the `magnetdb_duckdb` package, so install it first, from the
+repository root:
+
+```bash
+uv pip install -e ./to_duckdb
+```
+
+The commands below are run from `to_duckdb/`, where the `.duckdb` files are.
 
 ---
 
@@ -13,29 +19,9 @@ All scripts can be run from the `to_duckdb/` directory and default to
 | File | Description |
 |------|-------------|
 | `queries.py` | Ready-to-run DuckDB query examples — copy cells into a Jupyter notebook as a starting point |
-| `statheures_demo.py` | Field-time histogram demo: bin counts, annual comparisons, no `python_magnetrun` required |
-| `stress_map.py` | Backward-compatibility shim — delegates to `magnetdb.py hoop-stress` |
-
----
-
-## Hoop-stress analysis
-
-The hoop-stress commands are now integrated into the main CLI.
-Run them from `to_duckdb/`:
-
-```bash
-python magnetdb.py hoop-stress barchart <site> [--i-h A] [--i-b A] [--i-s A]
-python magnetdb.py hoop-stress history  <site> [--pupitre FILE ...] [--use-mrun]
-python magnetdb.py hoop-stress stats    <site> [--pupitre FILE ...] [--output CSV]
-python magnetdb.py hoop-stress fatigue  <site> [--pupitre FILE ...] [--bins N]
-```
-
-`stress_map.py` in this directory accepts the same arguments for
-backward compatibility. For a step-by-step explanation of how the analysis
-chain works, see:
-
-- [README_student_stress_map.md](README_student_stress_map.md)
-- [student_statheures_note.md](student_statheures_note.md)
+| `query_cumstats.py` | Cumulative statistics (energy, heat, hours per field bin) per assembly, magnet or part |
+| `stress_map.py` | Backward-compatibility shim — same hoop-stress commands as `magnetdb.py hoop-stress` |
+| `statheures_demo.py` | Field-time histogram demo — **does not work with the current database**, see [below](#field-time-statistics-demo) |
 
 ---
 
@@ -43,27 +29,60 @@ chain works, see:
 
 `queries.py` covers:
 
-- Full site → magnet → part → material hierarchy
-- Coil map for a specific magnet
-- Experiment records for a site
-- Helix material lookup
-- Per-magnet channel list
-- Shared-part detection
-- Site history for a part
+- Full assembly → magnet → part → material hierarchy
+- `Icoil` → part mapping for a specific magnet
+- Experiment records for an assembly
+- Helix material comparison
+- Coil channel count per magnet
+- Parts shared by several magnets
+- Assemblies in which a magnet has been used
+- Assemblies and magnets in which a part has been used
 
 ```bash
-python tutorials/queries.py
+python ../apps/tutorials/queries.py                  # newest to_duckdb/magnetdb-*.duckdb
+python ../apps/tutorials/queries.py --db FILE
 ```
+
+The header of the script gives the connection cell to use in Jupyter.
+
+---
+
+## Cumulative statistics
+
+`query_cumstats.py` reads only the pre-computed `op_*` and `exp_*` tables:
+
+```bash
+DB=$(ls -t magnetdb-*.duckdb | head -1)
+python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A190619_00 exp-scalars
+python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A190619_00 exp-assembly-bins \
+    --channels Field --plot
+```
+
+Full reference: [query_cumstats.md](../../to_duckdb/docs/query_cumstats.md).
+
+---
+
+## Hoop-stress analysis
+
+The hoop-stress commands are part of the main CLI:
+
+```bash
+python magnetdb.py hoop-stress barchart <assembly> [--i-h A] [--i-b A] [--i-s A]
+python magnetdb.py hoop-stress history  <assembly> [--pupitre FILE ...] [--use-mrun]
+python magnetdb.py hoop-stress stats    <assembly> [--pupitre FILE ...] [--output CSV]
+python magnetdb.py hoop-stress fatigue  <assembly> [--pupitre FILE ...] [--bins N]
+```
+
+They need `magnettools`. `stress_map.py` accepts the same arguments for
+backward compatibility. Full reference:
+[hoop-stress.md](../../to_duckdb/docs/hoop-stress.md).
 
 ---
 
 ## Field-time statistics demo
 
-`statheures_demo.py` demonstrates the `statheures` workflow:
-
-```bash
-python tutorials/statheures_demo.py
-python tutorials/statheures_demo.py --site M10_M19071101_13 --step 1.0
-python tutorials/statheures_demo.py --site M10_M19071101_13 --year 2025
-python tutorials/statheures_demo.py --site M10_M19071101_13 --compare 2025 2026
-```
+`statheures_demo.py` was written for the former schema (`sites`,
+`site_magnets`, `experiments.site_name`) and file names, and fails on current
+databases. For the hours spent per field bin, use `query_cumstats.py
+exp-assembly-bins --channels Field --plot` (above); its bins are those chosen
+when the statistics were computed.
