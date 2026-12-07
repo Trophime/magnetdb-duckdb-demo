@@ -81,7 +81,7 @@ pip install -e "./python_magnetsetup"
 
 # --- Step 5: Install to_duckdb library and dashboard app dependencies ---
 echo "📊 Installing to_duckdb and the magnetdb dashboard..."
-pip install "./to_duckdb[test,notebook,cli]"
+pip install -e "./to_duckdb[test,notebook,cli]"
 pip install "./apps/dashboards/magnetdb[test]"
 
 echo "✅ Setup Complete! Your environment is isolated but has access to system site packages."
