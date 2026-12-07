@@ -1,0 +1,124 @@
+# Plan: polarity of each magnet, per experiment and overview record
+
+**Status (2026-12-07): drafted, awaiting approval.** Three questions are open
+([below](#open-questions)).
+
+Related:
+- [PLAN_overview_record_checks.md](PLAN_overview_record_checks.md): clock drift
+  and lag, pupitre ↔ Overview field check (absolute values, because of the
+  polarity). This plan was its "part B".
+- [PLAN_pupitre_etl_spec.md](PLAN_pupitre_etl_spec.md): which `Ucoil` and
+  `Idcct` channels belong to which magnet.
+
+## Goal
+
+Every experiment, and every live overview record, says for each of its
+resistive magnets whether it ran in direct or reversed polarity, and when that
+changed. For an overview record, the polarity is given for each attached
+pupitre file, or for each Archive file when no pupitre file is attached.
+
+## Findings (2026-12-07)
+
+Measured on 182 pupitre / Overview pairs of M8, M9 and M10 (2019–2026) and on
+`magnetdb-2026-11-16-m8hybrid.duckdb`.
+
+**Where the sign is**
+
+| Quantity | Sign |
+|---|---|
+| Currents (`Idcct1–4`, `Courant_A1–A4`, `Courant_GR1/GR2`) | always positive, in both systems |
+| pupitre `Field` | always positive |
+| Overview `Champ_magn` | follows the polarity from 2023 on only |
+| **Magnet voltages**: pupitre `Ucoil<n>` (sums `UH`, `UB`), pigbrother `Tensions_Aimant/ALL_internes` (insert) and `ALL_externes` (Bitters) | **follow the polarity of each magnet** |
+
+- The voltages are in all the files needed: pupitre, Overview, and Archive,
+  including the older Archive files that have no field channel.
+- The rule is not ambiguous: with the ETL applied, on 6 pupitre files of M9 and
+  M10, `|UH|` and `|UB|` stay above 8.8 V whenever the current of the magnet
+  exceeds 1000 A, and the shortest period between two changes is 458 s.
+
+**What was found**
+
+- 24 of the 182 pairs (1 in 8) have a reversed magnet at some time. Most of them
+  change polarity within the file, up to 9 times: one sign per file is not
+  enough.
+- pupitre and pigbrother voltages agree, except on `M8_Overview_230915-1446`
+  (insert: negative in pigbrother, positive in the pupitre).
+- **Opposed magnets**: on M10 in May 2025 (`2025.05.20 - 13:43:09`,
+  `2025.05.24 - 11:56:22`, and part of `M10_Overview_250520-1640`) the insert
+  and the Bitters have opposite signs. The pupitre `Field` still adds the two
+  contributions (3.408 and 7.33 G/A), so it is probably too high there, and
+  with it the field statistics of these experiments.
+- On `M10_Overview_250520-1343`, the voltages give insert reversed, Bitters
+  direct; the signs fitted on `Champ_magn` give the opposite (question 1).
+
+## Decisions proposed
+
+| Topic | Proposal |
+|---|---|
+| Rule | While the current of a magnet exceeds 1000 A, its polarity is the sign of its voltage. Consecutive samples of the same sign form a period; time spent below 1000 A does not end a period unless the sign differs afterwards |
+| Magnets | Resistive ones: insert (`IH` / `UH`), Bitters (`IB` / `UB`), under their name in `assembly_magnets`. The superconducting magnet of M8 is out of scope |
+| Value | `"+"`, `"-"`, `"+-"` (both within the file), or null when the magnet never exceeds 1000 A |
+| `experiments.polarity` | JSON, from the pupitre file: `{"<magnet>": {"polarity": "+-", "source": "UH", "periods": [{"start", "end", "sign"}, …]}}`, times in UTC on the pupitre clock |
+| `overview_records.polarity` | JSON by file: `{"<file>": {"<magnet>": {…}}}`. One entry per file of `sources_pupitre`; when that list is empty, one per file of `sources_archive` (`source`: `ALL_internes` / `ALL_externes`, pigbrother clock drift removed) |
+| Storage | JSON columns, like `etl_checks` and `checks`; no new table |
+| Clocks | Times stay on the clock of the file they come from. `sync_info.pupitre_lags` gives the lag between the two |
+
+## Files affected
+
+| File | Action |
+|---|---|
+| `python_magnetrun/python_magnetrun/analysis/polarity.py` | create: periods from a current and a voltage; Archive loader |
+| `python_magnetrun/tests/analysis/test_polarity.py` | create |
+| python_magnetrun submodule | bump |
+| `to_duckdb/src/magnetdb_duckdb/schema.py` | edit: the two columns |
+| `to_duckdb/src/magnetdb_duckdb/check_experiment_files.py` | edit: fill `experiments.polarity` in the `--etl` pass, which already loads each file with its magnet channels |
+| `to_duckdb/src/magnetdb_duckdb/check_overview_records.py` | edit: fill `overview_records.polarity` |
+| `to_duckdb/tests/test_check_experiment_files.py`, `test_check_overview_records.py`, `test_schema.py` | edit |
+| `to_duckdb/docs/schema.md` | edit |
+
+Not changed: the build script, the dashboard, and the field statistics.
+
+## Steps
+
+1. Tests of the rule first: direct, reversed, changed within the file, opposed
+   magnets, magnet idle, short dip below 1000 A, missing voltage → verify: they
+   fail.
+2. `polarity.py` → verify: the tests pass; on the 182 pairs, pupitre and
+   pigbrother give the same polarity for each magnet, except on the M8 file
+   above.
+3. Schema and `experiments.polarity` (tests first) → verify: to_duckdb tests
+   pass; the files listed in the findings get the expected values.
+4. `overview_records.polarity` (tests first): copied from the matching
+   experiment when it is stored, read from the Archive files otherwise →
+   verify: a record with two pupitre files, one with Archive files only, one
+   with neither.
+5. Full run on a scratch copy of the latest DB → verify: 6 543 experiments;
+   2 813 live records with pupitre files, 254 with Archive files only, 4 with
+   neither (2026-11-16 DB). **Stop: the user reviews the distribution by
+   housing and year, and the list of opposed runs.**
+6. `docs/schema.md`, results in this plan.
+
+One commit per part (python_magnetrun, then to_duckdb); no push.
+
+## Open questions
+
+1. **Opposed magnets on M10, May 2025:** which magnet was reversed, the insert
+   (voltages) or the Bitters (signs fitted on `Champ_magn`)? Proposal: trust the
+   voltages, and note the disagreement.
+2. **Does `+` mean the same field direction on every housing?** If not, the sign
+   would be stored relative to the usual wiring of each housing. The M8 file
+   above may be a sensor wired the other way round in one of the two systems.
+3. **A tag for opposed runs** (e.g. `check:magnets_opposed`), so that they stand
+   out in the tables? Proposal: yes, after step 5.
+
+## Follow-ups (each needs its own plan)
+
+- Field of opposed runs: correct `Field` from the factors in use and the
+  polarities, or mark the statistics of these experiments.
+- `field.abs()` against signed field in `compute_exp_stats.py` /
+  `compute_op_stats.py` (ROADMAP A28).
+- Polarity in the dashboard (experiment and overview-record tables, File
+  viewer), and in the build.
+- dmesg logs record the inverter polarity (`Polarité`): an independent source
+  for the periods they cover.

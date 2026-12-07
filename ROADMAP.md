@@ -33,7 +33,7 @@ Effort (relative, no calendar): S · M · L · XL · ? (not sizeable yet).
 | Track | Scope | Open items | Next step |
 |---|---|---|---|
 | [A](#a--data-pipeline-to_duckdb) | `to_duckdb` schema, CLI, compute pipelines | 27 | finish-and-deploy done (rebuild A21, checks A22, deployed 2026-11-23); `setup_simulation.py` done (A33); `export_inductance_matrix.py` done (A34); decide the M8 `TotalField` stats (A35) and A27 tolerances before or during testing; A32 and A26 now unblocked; code health: A31 first, A28 before A1, A29 before A3–A5 |
-| [B](#b--digital-twin--etl) | installations, run config, characteristics, Pupitre ETL, signatures, sessions | 17 steps | overview-record checks resumed (lag method done 2026-12-07): decide the field sign and the time tolerance, then step 4; approve the flow-params phases; approve the D1 = a code and step R; field factors via magnettools after E1 |
+| [B](#b--digital-twin--etl) | installations, run config, characteristics, Pupitre ETL, signatures, sessions | 18 steps | overview-record checks: step 4 done 2026-12-07, review the full run, then the dashboard (steps 5–8); approve the polarity plan; approve the flow-params phases; approve the D1 = a code and step R; field factors via magnettools after E1 |
 | [C](#c--dashboards-appsdashboardsmagnetdb) | Dash app | 13 | approve the live M8 viewer (C14), then the cryogenic group (C15); tester issues from F7; shared viewer code (C11) before C9 and C10 |
 | [D](#d--python_magnetrun) | data-access library | 20 | commit or drop the `cli.py` fix (D18); bump the pin to `d882a6d` (D19); approve D17; D2 parquet ready to execute |
 | [E](#e--python_magnetsetup--python_magnetgeo--python_magnetcooling) | setup / geometry / cooling libraries | 8 | three python_magnetsetup bugs fixed (E7); approve E1 (Supra) — unblocks A2, the M8 assemblies and their field factors; E6 lint and E8 on the same branch; check python_magnetdb's copy (E9) |
@@ -239,7 +239,8 @@ the schema plan's own step R (header resolution order) is listed as **R (header)
 | 6 | Phase 4: ODE config builder (magnet_scipy inputs) | to write | 💡 | 2c, 5, S2 | `materials.alpha`; empty signatures until S2 |
 | 7 | Phases 5–7: storage, L4 digital variants, L5 simulations | to write | 💡 | 5, 6 | #10 rustfs instance (shared with **D3**); online sim ↔ live comparison is also the "robot" role of F5 option F |
 | — | Commissioning measurements + numerical companion | [PLAN_commissioning_numerical_companion.md](plans/PLAN_commissioning_numerical_companion.md) | ❌ superseded — §1 merged into step 5 | — | — |
-| 1 (overview checks) | Rule checks on the Overview channels of each overview record, Field ↔ `Champ_magn` cross-check, one clock lag per pupitre file in `sync_info`; tags colour the overview-record tables | [PLAN_overview_record_checks.md](plans/PLAN_overview_record_checks.md) | 🔄 step 3 done 2026-12-07; step 4 next | 1 (rules) ✅ | sign of the field and time tolerance; the same method serves S1 and magnet-scipy D1 / D4 (#27: Hybrid clock not checked) |
+| 1 (overview checks) | Rule checks on the Overview channels of each overview record, Field ↔ `Champ_magn` cross-check, one clock lag per pupitre file in `sync_info`; tags colour the overview-record tables | [PLAN_overview_record_checks.md](plans/PLAN_overview_record_checks.md) | 🔄 steps 3–4 done 2026-12-07; full run to review (steps 5–6) | 1 (rules) ✅ | review of the full run; the same lag method serves S1 and magnet-scipy D1 / D4 (#27: Hybrid clock not checked) |
+| Polarity | Polarity of the insert and of the Bitters, with its changes, per experiment and per overview record (each pupitre file, else each Archive file), from the sign of the magnet voltages; 1 in 8 runs has a reversed magnet, M10 ran with opposed magnets in May 2025 | [PLAN_magnet_polarity.md](plans/PLAN_magnet_polarity.md) | 📝 drafted 2026-12-07, awaiting approval | 1 (overview checks) step 4 ✅ | 3 questions in the plan: magnet reversed on M10 in May 2025, meaning of `+` on each housing, tag for opposed runs; feeds A28 (sign of the field) |
 | L3 flow params | Water-flow parameters per magnet: reference from the commissioning runs, check per experiment, refit, history (pump law vs hydraulics) | [PLAN_flow_params_history.md](plans/PLAN_flow_params_history.md) | 📝 phase 0 items 1–2 done; phases 1–5 await approval | — | supersedes the L3 "Flow parameters" section; magnet-scipy `flow_params_check.md`, `flow_probe_faults.md` |
 | L3 FF magnettools | Field factor per magnet (field per unit current [T/A]) from the magnettools bindings, as intrinsic / in-situ L3 rows (`source = magnettools`), compared with the factors in use (MAGFILE, fits of pupitre `Field`) | — (to write; findings in [PLAN_header_field_factor_study.md](plans/PLAN_header_field_factor_study.md)) | 💡 user request 2026-11-23 | **E1** (M8 supra), magnettools in the environment (F4) | which magnettools call; report first or DB rows; feeds magnet-scipy M4 and M8-B; reuses A34's chain |
 
@@ -871,13 +872,14 @@ Every plan and notes file in the workspace, mapped to its track.
 | [PLAN_m8_assembly_rename.md](plans/PLAN_m8_assembly_rename.md) | A ✅ data issue #14 (2026-11-13) |
 | [PLAN_m8_overview_records.md](plans/PLAN_m8_overview_records.md) | A ✅ parts B, D (2026-11-13); A26 💡 part C after F7 |
 | [PLAN_magnet_geometry_check.md](plans/PLAN_magnet_geometry_check.md) | A ✅ (Q2); dashboard look awaits the user's check |
+| [PLAN_magnet_polarity.md](plans/PLAN_magnet_polarity.md) | B "Polarity" 📝 |
 | [PLAN_magnetdb_duckdb_demo_extraction.md](plans/PLAN_magnetdb_duckdb_demo_extraction.md) | ✅ executed 2026-08-26 |
 | [PLAN_magnettools_optional.md](plans/PLAN_magnettools_optional.md) | F4 Phase 2 slice ✅ (step 6 left to the user) |
 | [PLAN_magnettools_release_pipeline.md](plans/PLAN_magnettools_release_pipeline.md) | F4 📝 |
 | [PLAN_missing_dates.md](plans/PLAN_missing_dates.md) | A16 ✅ (2026-11-02) |
 | [PLAN_operation_log_coverage.md](plans/PLAN_operation_log_coverage.md) | A18 ✅ |
 | [PLAN_overview_mode_gr_mapping.md](plans/PLAN_overview_mode_gr_mapping.md) | A ✅ data issue #17 (2026-11-12) |
-| [PLAN_overview_record_checks.md](plans/PLAN_overview_record_checks.md) | B "1 (overview checks)" 🔄 step 3 done, step 4 next |
+| [PLAN_overview_record_checks.md](plans/PLAN_overview_record_checks.md) | B "1 (overview checks)" 🔄 step 4 done, steps 5–6 next |
 | [PLAN_overview_records_from_operationaldata.md](plans/PLAN_overview_records_from_operationaldata.md) | A24 ✅ (phase G 2026-11-13) |
 | [PLAN_pigbrother_pupitre_current_channels.md](plans/PLAN_pigbrother_pupitre_current_channels.md) | D ✅ (data issue #17) |
 | [PLAN_pupitre_checks_file.md](plans/PLAN_pupitre_checks_file.md) | A25 ✅ |
