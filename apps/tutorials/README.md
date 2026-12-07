@@ -21,7 +21,6 @@ The commands below are run from `to_duckdb/`, where the `.duckdb` files are.
 | `queries.py` | Ready-to-run DuckDB query examples — copy cells into a Jupyter notebook as a starting point |
 | `query_cumstats.py` | Cumulative statistics (energy, heat, hours per field bin) per assembly, magnet or part |
 | `stress_map.py` | Backward-compatibility shim — same hoop-stress commands as `magnetdb.py hoop-stress` |
-| `statheures_demo.py` | Field-time histogram demo — **does not work with the current database**, see [below](#field-time-statistics-demo) |
 
 ---
 
@@ -58,6 +57,9 @@ python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A190619_00 exp
     --channels Field --plot
 ```
 
+The second command gives the hours spent in each field bin, as a table and a
+bar chart.
+
 Full reference: [query_cumstats.md](../../to_duckdb/docs/query_cumstats.md).
 
 ---
@@ -76,13 +78,3 @@ python magnetdb.py hoop-stress fatigue  <assembly> [--pupitre FILE ...] [--bins 
 They need `magnettools`. `stress_map.py` accepts the same arguments for
 backward compatibility. Full reference:
 [hoop-stress.md](../../to_duckdb/docs/hoop-stress.md).
-
----
-
-## Field-time statistics demo
-
-`statheures_demo.py` was written for the former schema (`sites`,
-`site_magnets`, `experiments.site_name`) and file names, and fails on current
-databases. For the hours spent per field bin, use `query_cumstats.py
-exp-assembly-bins --channels Field --plot` (above); its bins are those chosen
-when the statistics were computed.
