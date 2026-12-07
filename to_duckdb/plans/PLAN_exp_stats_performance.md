@@ -1,110 +1,113 @@
-# Plan — `compute_exp_stats.py` performance
+# Plan: faster statistics scripts (`file_stats.py`)
 
-Status: **awaiting approval** — drafted 2026-10-09.
+**Status (2026-12-07): rewritten after new measurements, awaiting approval.**
+First draft 2026-10-09, for `compute_exp_stats.py` only; since ROADMAP A28 the
+code is in `file_stats.py` and serves both scripts.
 
 ## Goal
 
-Make per-file ingestion in `compute_exp_stats.py` ~3× faster, with the same
-rows written to the DB, and make each file's writes atomic (all-or-nothing).
+Bring the two statistics steps of a full build from about **26 h to 1–2 h**, with
+the same rows in the database, and store the statistics of a file completely or
+not at all.
 
-## Profiling results (2026-10-09)
+## Findings (2026-12-07)
 
-Reprocess of `M10_A190220_00` (30 files, 14 coil parts) on a scratch copy of
-`magnetdb-2026-10-08.duckdb`: **27.4 s, ~0.9 s/file** (→ ~1.6 h for all
-6 483 experiments).
+### The last full build (calcul22, 16–17 November 2026)
 
-| Phase | Time | Share |
-|---|---|---|
-| DuckDB inserts (3 397 single-row `INSERT OR REPLACE`) | 15.5 s | 57 % |
-| `load_file` (python_magnetrun read + `to_pandas` + `_compute_dt`) | 6.0 s | 22 % |
-| `compute_part_bin_stats` (420 calls) | 4.8 s | 18 % |
-| `compute_assembly_bin_stats` + `compute_scalars` | 0.8 s | 3 % |
+From `processed_at` in `magnetdb-2026-11-16-m8hybrid.duckdb`, gaps over 1 min
+left out:
 
-### Bottleneck 1 — row-at-a-time inserts
+| Script | Files | Time | Per stored row | Share spent on rows |
+|---|---|---|---|---|
+| `compute_exp_stats.py` | 6 510 | 12.5 h | 58 ms | 94 % |
+| `compute_op_stats.py` | 6 538 | 13.2 h | 62 ms | 94 % |
 
-Each `con.execute` costs ~4.3 ms (PK + FK checks on `experiments`/`parts`
-per statement). Benchmark, 3 000 rows into `exp_part_bin_stats`
-(DuckDB 1.5.5):
+The time per file is a straight line in the number of rows stored (R² 0.99 on
+more than 90 % of the files): 0.2–0.3 s, plus about 60 ms per row, plus 0.01 s
+per 1 000 samples. A file has 112 rows on average, up to more than 200 for an
+insert.
 
-| Strategy | Time |
+Each row is its own statement and its own transaction, so each one waits for the
+disk. The 1.6 h estimated in October came from a scratch copy and missed this.
+
+### Where the time goes, and what a prototype gains (calcul24)
+
+| Assembly | Database on | Current code | Prototype |
+|---|---|---|---|
+| `M10_A190220_00` (30 files, 14 coils) | memory (`/tmp`) | 0.70 s/file | 0.20 s/file |
+| `M10_A190220_00` | disk | 1.15 s/file | 0.17 s/file |
+| `M9_A250121_00` (125 files, 16 coils) | memory (`/tmp`) | 0.94 s/file | 0.13 s/file |
+
+On `M9_A250121_00`, current code: writes 70 %, bin statistics 20 %, reading the
+files 8 %. With the prototype, reading is the largest part (65 %).
+
+The prototype writes each table with one statement, in one transaction per file,
+and computes the bins once per file with numpy. On both assemblies it gives
+**exactly** the values of the current code (23 824 `exp_*` rows, no difference even
+in the last digit).
+
+Estimate for a full build: 0.3–0.5 s per file on calcul22, so 35–55 min per
+script. Only a run there can confirm it.
+
+## Decisions proposed
+
+| Topic | Proposal |
 |---|---|
-| per-row autocommit (current) | 12.9 s |
-| per-row in one transaction | 12.8 s |
-| `executemany` | 13.1 s |
-| one `INSERT OR REPLACE … SELECT * FROM df` | **0.05 s** |
+| Writes | One `INSERT … SELECT` per table and per file |
+| Transaction | One per file: delete its old rows, insert the new ones, mark it processed, set the status. An error cancels the whole file |
+| Old rows | Deleted first. Today `--reprocess` with other `--bins` leaves the old bins next to the new ones |
+| Bins | Rows of each bin found once per file, then used for every channel and coil |
+| Reading each file once for both scripts | **Not done.** After this plan the second read costs about half an hour per build, and merging the two would mean reordering the build steps |
 
-A transaction alone does not help; one statement per table does.
-
-### Bottleneck 2 — redundant bin work per part
-
-`compute_part_bin_stats` re-runs `_assign_bins` for every part (identical
-result), and `df[mask]` copies the full frame (100+ pupitre columns) per
-bin × part: ~4 500 full-frame copies plus 4 500 masked `Series.__setitem__`
-for this assembly.
-
-### Bottleneck 3 — file loading (out of scope, see F2)
-
-## Approach
-
-1. Write tests first: golden-output tests for the current
-   `compute_assembly_bin_stats` / `compute_part_bin_stats` on a synthetic
-   DataFrame (several bins, an empty bin, inactive coil rows, missing
-   `Ucoil`), plus an insert round-trip on in-memory DuckDB.
-   → verify: new tests pass on the current code.
-2. Rewrite the three `insert_*` functions as one
-   `INSERT OR REPLACE INTO … SELECT … FROM df` each. In `ingest_assembly`,
-   compute all rows for a file first, then write them + `mark_processed` +
-   the status update inside one `BEGIN … COMMIT`, with `ROLLBACK` in the
-   existing `except`. Add a test that a file failing mid-way leaves no rows.
-   → verify: step 1 tests + new atomicity test pass.
-3. Compute the bin index once per file and pass it to
-   `compute_part_bin_stats` / `compute_assembly_bin_stats` (optional
-   argument); replace `df[mask]` with numpy arrays of the needed columns
-   only. Signatures and output unchanged.
-   → verify: step 1 tests pass with identical rows.
-4. Benchmark: rerun the phase timer on a scratch DB copy.
-   → verify: well under 27.4 s (expected ~8–9 s).
-5. Equivalence on real data: diff `exp_*` rows for `M10_A190220_00` between
-   the scratch DB and the original.
-   → verify: no differences (float tolerance).
-6. Update this file with the outcome.
+Behaviour changes:
+- a file that fails halfway stores nothing (today, the rows already written stay
+  and the dashboard shows them);
+- a file whose `--reprocess` fails keeps its previous statistics.
 
 ## Files affected
 
-- `to_duckdb/tests/test_compute_stats.py` — edit
-- `to_duckdb/compute_exp_stats.py` — edit
-- `to_duckdb/PLAN_exp_stats_performance.md` — this file
+| File | Action |
+|---|---|
+| `to_duckdb/src/magnetdb_duckdb/file_stats.py` | edit |
+| `to_duckdb/tests/test_compute_stats.py`, `test_stats_exit_code.py` | edit |
+| `to_duckdb/docs/statistics.md` | edit: `--reprocess` replaces all the rows of a file |
+| `ROADMAP.md` | edit: A1 |
+| this plan | edit: results |
 
-## Assumptions (checked 2026-10-09)
+Not changed: the two scripts, their options, the tables, the build script.
 
-- **No reader depends on insert order.** All readers of `exp_run_scalars`,
-  `exp_assembly_bin_stats`, `exp_part_bin_stats` (dashboards
-  `assembly_stats`/`part_stats`/`magnet_stats`/`housing_stats`,
-  `magnetdb_analysis.py`, `apps/tutorials/query_cumstats.py`, demos,
-  `stage/_field_stats.py`, marimo) aggregate or use explicit `ORDER BY`;
-  `rowid` is only used on unrelated tables. `compute_exp_stats.py` is the
-  sole writer.
-- **No reader depends on partial writes.** Today a file failing mid-way
-  leaves already-written rows (each statement autocommits) without
-  `exp_stats_processed` / `STATS DONE`; readers join `exp_*` directly, so
-  dashboards currently show these half-written experiments.
-- **Behaviour change:** after step 2, a file failing mid-way writes nothing.
+## Steps
 
-## Follow-ups
+1. Reference on scratch copies, both scripts: `M5_A140101_00`, `M7_A140101_00`,
+   `M8_A211225_00`, `M10_A190220_00`, `M9_A250121_00` → verify: 970 tests pass;
+   file counts as stored.
+2. Tests first, both scripts: a file failing halfway stores nothing; a failed
+   `--reprocess` keeps the old rows; `--reprocess` with other bins leaves no old
+   bin; missing values in a channel; an experiment that has hoop-stress rows →
+   verify: the first three fail, the others pass.
+3. Writes and transaction → verify: all tests pass.
+4. Bins → verify: all tests pass.
+5. Same assemblies again → verify: every row identical to the reference (or
+   within 1e-12 relative, differences listed); time per file on a disk, before
+   and after.
+6. Docs, ROADMAP, results here.
 
-- **F1 — `compute_op_stats.py`:** same per-part `_assign_bins` /
-  `df[mask]` pattern and per-row inserts (lines 329, 429). Apply the same
-  fix once this plan lands.
-- **F2 — file loading in python_magnetrun:** each file is opened ~5×
-  (validate, 2 header parses, 1-row stub read, full read, truncation
-  check); `Units()` re-parses `pupitre-defs.json` with pint per file
-  (~60 ms; `load_units_from_json` calls uncached `load_defs` although
-  `field_defs._cached_defs` exists); `to_pandas()` converts every column
-  although only ~10–40 are used. Needs its own plan in the
-  python_magnetrun repo.
-- **F3 — stale rows on `--reprocess`:** `INSERT OR REPLACE` never deletes,
-  so reprocessing with different `--bins`, or after a channel/part
-  disappears, leaves old rows next to the new ones. Fix:
-  `DELETE FROM exp_{run_scalars,assembly_bin_stats,part_bin_stats}
-  WHERE experiment_id = ?` inside the per-file transaction. Same issue in
-  `compute_op_stats.py`.
+One commit, no push.
+
+## Assumptions
+
+- DuckDB accepts, in one transaction, deleting the rows of a file and inserting
+  them again with the same keys, then updating the experiment: checked with
+  1.5.6, also when the experiment has hoop-stress rows. `pyproject.toml` allows
+  1.1 and later; the tests of step 2 would fail on a version that refuses it.
+- No reader depends on the order of the rows or on half-written files (checked
+  2026-10-09).
+
+## Follow-ups (each needs its own plan)
+
+- Other build steps that write row by row (e.g. `populate operationaldata`,
+  60 755 rows) probably wait for the disk in the same way: measure them on
+  calcul22.
+- `compute_hoop_stats.py`: not measured.
+- File loading in python_magnetrun: each file is opened about 5 times, and the
+  units are parsed again for each file (findings of 2026-10-09).
