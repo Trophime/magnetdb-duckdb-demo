@@ -175,9 +175,9 @@ def test_load_file_reraises_io_error_while_reading(load_file, tmp_path, monkeypa
 def test_get_experiments_skips_unreadable_and_single_row(tmp_path):
     import duckdb
 
+    from magnetdb_duckdb.commands.loading import _add_assembly as add_assembly
+    from magnetdb_duckdb.commands.loading import _add_magnet as add_magnet
     from magnetdb_duckdb.compute_exp_stats import get_experiments
-    from magnetdb_duckdb.magnetdb import _add_assembly as add_assembly
-    from magnetdb_duckdb.magnetdb import _add_magnet as add_magnet
     from tests.conftest import ASSEMBLY_JSON, MAGNET_JSON
 
     db = tmp_path / "test.duckdb"

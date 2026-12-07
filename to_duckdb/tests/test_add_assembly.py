@@ -7,10 +7,10 @@ import duckdb
 import pytest
 
 from magnetdb_duckdb import magnetdb
+from magnetdb_duckdb.commands.loading import _add_assembly as add_assembly
+from magnetdb_duckdb.commands.loading import _add_magnet as add_magnet
+from magnetdb_duckdb.commands.loading import _validate_assembly
 from magnetdb_duckdb.crud import update_magnet_status
-from magnetdb_duckdb.magnetdb import _add_assembly as add_assembly
-from magnetdb_duckdb.magnetdb import _add_magnet as add_magnet
-from magnetdb_duckdb.magnetdb import _validate_assembly
 from magnetdb_duckdb.schema import ensure_schema
 from tests.conftest import ASSEMBLY_JSON, MAGNET_JSON
 
@@ -358,7 +358,7 @@ def test_add_assembly_failing_records_leave_nothing(tmp_path, monkeypatch):
     def fail(*args, **kwargs):
         raise ValueError("bad record")
 
-    monkeypatch.setattr(magnetdb, "insert_experiments", fail)
+    monkeypatch.setattr("magnetdb_duckdb.commands.loading.insert_experiments", fail)
     data = {**_assembly("A_FAIL", ["MAG_OK"]), "records": ASSEMBLY_JSON["records"]}
 
     with pytest.raises(SystemExit):

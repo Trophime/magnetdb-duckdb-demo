@@ -6,8 +6,8 @@ from datetime import datetime
 import duckdb
 import pytest
 
-from magnetdb_duckdb.magnetdb import _add_assembly as add_assembly
-from magnetdb_duckdb.magnetdb import _add_magnet as add_magnet
+from magnetdb_duckdb.commands.loading import _add_assembly as add_assembly
+from magnetdb_duckdb.commands.loading import _add_magnet as add_magnet
 from magnetdb_duckdb.magnetdb import main
 from tests.conftest import ASSEMBLY_JSON, MAGNET_JSON
 
@@ -737,7 +737,7 @@ def test_cli_populate_overview_records_logs_operation_log_row(tmp_path, monkeypa
             sources=FileSet(overview=[str(path)]),
         )
 
-    monkeypatch.setattr("magnetdb_duckdb.magnetdb._tdms_find_and_register", fake_find_and_register)
+    monkeypatch.setattr("magnetdb_duckdb.commands.populate._tdms_find_and_register", fake_find_and_register)
     monkeypatch.setattr(
         "python_magnetrun.analysis.processing.process_overview_file", fake_process_overview_file
     )
@@ -788,7 +788,7 @@ def test_cli_populate_overview_records_from_archive_writes_thin_row(tmp_path, mo
             ),
         )
 
-    monkeypatch.setattr("magnetdb_duckdb.magnetdb._tdms_find_and_register", fake_find_and_register)
+    monkeypatch.setattr("magnetdb_duckdb.commands.populate._tdms_find_and_register", fake_find_and_register)
     monkeypatch.setattr(
         "python_magnetrun.analysis.processing.process_archive_file", fake_process_archive_file
     )
@@ -838,7 +838,7 @@ def test_cli_populate_overview_records_from_archive_skips_already_covered(tmp_pa
             "process_archive_file should not be called for an already-covered archive file"
         )
 
-    monkeypatch.setattr("magnetdb_duckdb.magnetdb._tdms_find_and_register", fake_find_and_register)
+    monkeypatch.setattr("magnetdb_duckdb.commands.populate._tdms_find_and_register", fake_find_and_register)
     monkeypatch.setattr(
         "python_magnetrun.analysis.processing.process_archive_file", fake_process_archive_file
     )
@@ -1066,7 +1066,7 @@ def test_cli_populate_overview_records_from_archive_logs_operation_log_row(tmp_p
             sources=FileSet(archive=[path]),
         )
 
-    monkeypatch.setattr("magnetdb_duckdb.magnetdb._tdms_find_and_register", fake_find_and_register)
+    monkeypatch.setattr("magnetdb_duckdb.commands.populate._tdms_find_and_register", fake_find_and_register)
     monkeypatch.setattr(
         "python_magnetrun.analysis.processing.process_archive_file", fake_process_archive_file
     )

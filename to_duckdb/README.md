@@ -23,7 +23,8 @@ to_duckdb/
 │   ├── schema_diagram.py        ← text summary + graphical ER diagram
 │   ├── crud/                    ← low-level CRUD helpers, one module per entity
 │   ├── populate.py              ← filesystem scanning for TDMS / pupitre files
-│   ├── magnetdb.py              ← unified CLI
+│   ├── magnetdb.py              ← unified CLI (entry point)
+│   ├── commands/                ← its commands: handlers and options, one module per command
 │   ├── compute_exp_stats.py     ← ingest per-file experiment statistics
 │   ├── compute_op_stats.py      ← ingest per-file operational statistics
 │   ├── compute_hoop_stats.py    ← ingest per-file hoop-stress statistics

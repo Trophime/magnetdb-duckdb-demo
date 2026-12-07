@@ -5,8 +5,8 @@ import json
 import duckdb
 
 from magnetdb_duckdb import check_experiment_files
-from magnetdb_duckdb.magnetdb import _add_assembly as add_assembly
-from magnetdb_duckdb.magnetdb import _add_magnet as add_magnet
+from magnetdb_duckdb.commands.loading import _add_assembly as add_assembly
+from magnetdb_duckdb.commands.loading import _add_magnet as add_magnet
 from tests.conftest import ASSEMBLY_JSON, MAGNET_JSON
 
 ASSEMBLY = ASSEMBLY_JSON["name"]
