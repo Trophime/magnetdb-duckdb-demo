@@ -34,7 +34,7 @@ Unified CLI entry point for the student MagnetDB DuckDB.
     python magnetdb.py assembly add <json_file> [--db ...] [--input-dir ...] [--magnet-dir ...] [--dry-run]
     python magnetdb.py assembly view [<name>]   [--db ...] [--housing HOUSING] [--status STATUS]
     python magnetdb.py assembly update <json_file> [--db ...] [--dry-run]
-    python magnetdb.py assembly delete <name>   [--db ...]
+    python magnetdb.py assembly delete <name>   [--db ...] [--yes]
     python magnetdb.py assembly update-magnet <assembly> <magnet> [--db ...] [--z-offset ...]
     python magnetdb.py assembly decommission <name> [--db ...] [--decommissioned-at ...]
                                             [--description ...] [--attachment KIND=PATH ...]
@@ -1136,8 +1136,16 @@ def cmd_assembly_delete(args) -> None:
     if not db_path.exists():
         print(f"Error: '{db_path}' does not exist.")
         sys.exit(1)
+
+    def confirm(counts: dict[str, int]) -> bool:
+        print(f"Rows to delete from '{db_path}':")
+        for table, n in counts.items():
+            print(f"  {table:<26} {n:>8}")
+        return input(f"Delete assembly '{args.name}'? [y/N] ").strip().lower() in ("y", "yes")
+
     with duckdb.connect(str(db_path)) as con:
-        delete_assembly(con, args.name)
+        ensure_schema(con)
+        delete_assembly(con, args.name, confirm=None if args.yes else confirm)
 
 
 def cmd_assembly_update_magnet(args) -> None:
@@ -2559,9 +2567,11 @@ def build_parser() -> argparse.ArgumentParser:
                           help="Report whether description would change without writing")
 
     s_del = assembly_sub.add_parser("delete",
-                                 help="Delete an assembly, its magnet links, and experiments.")
+                                 help="Delete an assembly, its records and their statistics.")
     s_del.add_argument("name", help="Assembly name")
     _db_arg(s_del)
+    s_del.add_argument("--yes", "-y", action="store_true",
+                       help="Skip confirmation prompt")
 
     s_upd = assembly_sub.add_parser("update-magnet",
                                  help="Update AssemblyMagnet fields for an assembly/magnet pair.")

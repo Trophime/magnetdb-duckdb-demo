@@ -240,10 +240,19 @@ def test_cli_assembly_view_missing_db_exits(tmp_path, monkeypatch):
 
 def test_cli_assembly_delete_removes_assembly_and_related(tmp_path, monkeypatch):
     db = _db_with_assembly(tmp_path)
-    _run(monkeypatch, "assembly", "delete", "ASSEMBLY_JSON_01", "--db", str(db))
+    _run(monkeypatch, "assembly", "delete", "ASSEMBLY_JSON_01", "--db", str(db), "--yes")
     assert _count(db, "assemblies") == 0
     assert _count(db, "assembly_magnets") == 0
     assert _count(db, "experiments") == 0
+
+
+@pytest.mark.parametrize("answer, left", [("n", 1), ("", 1), ("y", 0)])
+def test_cli_assembly_delete_asks_for_confirmation(tmp_path, monkeypatch, capsys, answer, left):
+    db = _db_with_assembly(tmp_path)
+    monkeypatch.setattr("builtins.input", lambda prompt: answer)
+    _run(monkeypatch, "assembly", "delete", "ASSEMBLY_JSON_01", "--db", str(db))
+    assert _count(db, "assemblies") == left
+    assert "assembly_magnets" in capsys.readouterr().out
 
 
 def test_cli_assembly_delete_missing_db_exits(tmp_path, monkeypatch):

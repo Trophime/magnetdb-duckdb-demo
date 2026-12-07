@@ -149,7 +149,8 @@ Two guards refuse a load (exit status 1, nothing written):
 
 There is currently no command to correct an existing assembly's magnets or
 dates: `assembly update` only refreshes `description`, and
-`assembly delete` also deletes the assembly's experiments.
+`assembly delete` also deletes the assembly's records and their statistics
+(see [below](#inspect-and-manage-assemblies)).
 
 ### Loading multiple assembly versions
 
@@ -174,6 +175,15 @@ python magnetdb.py assembly view --db student.duckdb
 python magnetdb.py assembly view M10_M19071101_13 --db student.duckdb
 python magnetdb.py assembly delete M10_M19071101_13 --db student.duckdb
 ```
+
+`assembly delete` removes the assembly with its experiments, operational data
+and overview records, their statistics (hoop stress included) and tags, its ETL
+settings and its magnet links. It also takes the deleted records out of the
+sessions in `users`. Magnets, parts and files on disk are kept.
+
+It shows the number of rows per table and asks for confirmation; `--yes` skips
+the question. There is no undo. If the command is interrupted, run it again: the
+assembly itself is deleted last.
 
 ### Update AssemblyMagnet fields
 

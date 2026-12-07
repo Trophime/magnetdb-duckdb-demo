@@ -1,6 +1,7 @@
 """Assemblies and their magnets: insert, update, decommission, view, delete."""
 
 import json
+from collections.abc import Callable
 from datetime import date, datetime
 
 from magnetdb_duckdb.crud.common import (
@@ -590,17 +591,97 @@ def view_assembly(con, name: str) -> None:
     print(f"  experiments: {count}")
 
 
-def delete_assembly(con, name: str) -> None:
+def delete_assembly(
+    con, name: str, confirm: Callable[[dict[str, int]], bool] | None = None
+) -> None:
+    """Delete an assembly and everything attached to it.
+
+    Removes its experiments, operational data and overview records, with their
+    statistics and tags, its ETL settings and its magnet links. The deleted
+    records are also taken out of the sessions in ``users``. Magnets, parts and
+    files on disk are kept.
+
+    Not atomic: DuckDB rejects the deletion of a row in the transaction that
+    deletes the rows referring to it. The assembly goes last, so an
+    interrupted deletion is completed by running it again.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open connection, outside a transaction.
+    name : str
+        Assembly name.
+    confirm : callable, optional
+        Called with the number of rows to delete per table; nothing is
+        deleted unless it returns true.
+
+    Returns
+    -------
+    None
+    """
+    of_experiments = "experiment_id IN (SELECT id FROM experiments WHERE assembly_name = $1)"
+    of_operationaldata = "operationaldata_id IN (SELECT id FROM operationaldata WHERE assembly_name = $1)"
+    # (table, condition), referring tables before the ones they refer to
+    targets = [
+        ("exp_stats_processed", of_experiments),
+        ("exp_run_scalars", of_experiments),
+        ("exp_assembly_bin_stats", of_experiments),
+        ("exp_part_bin_stats", of_experiments),
+        ("hoop_stress_processed", of_experiments),
+        ("hoop_stress_bin_stats", of_experiments),
+        ("hoop_stress_fatigue", of_experiments),
+        ("hoop_stress_fatigue_bins", of_experiments),
+        ("op_stats_processed", of_operationaldata),
+        ("op_run_scalars", of_operationaldata),
+        ("op_assembly_bin_stats", of_operationaldata),
+        ("op_part_bin_stats", of_operationaldata),
+        (
+            "record_tags",
+            "(record_table = 'experiments' AND record_key IN "
+            "(SELECT id::VARCHAR FROM experiments WHERE assembly_name = $1)) OR "
+            "(record_table = 'overview_records' AND record_key IN "
+            "(SELECT filename FROM overview_records WHERE assembly_name = $1))",
+        ),
+        ("experiments", "assembly_name = $1"),
+        ("operationaldata", "assembly_name = $1"),
+        ("overview_records", "assembly_name = $1"),
+        ("pupitre_etl_magnet", "assembly_name = $1"),
+        ("assembly_magnets", "assembly_name = $1"),
+        ("assemblies", "name = $1"),
+    ]
     try:
         if not exists(con, "assemblies", name):
             print(f"Assembly '{name}' not found.")
             _log_operation(con, "delete", "assemblies", name)
             return
-        con.execute("DELETE FROM experiments WHERE assembly_name = ?", [name])
-        con.execute("DELETE FROM assembly_magnets WHERE assembly_name = ?", [name])
-        con.execute("DELETE FROM assemblies WHERE name = ?", [name])
-        print(f"Deleted assembly '{name}', its magnet links, and its experiments.")
-        _log_operation(con, "delete", "assemblies", name)
+        counts = {
+            table: con.execute(f"SELECT COUNT(*) FROM {table} WHERE {condition}", [name]).fetchone()[0]
+            for table, condition in targets
+        }
+        counts = {table: n for table, n in counts.items() if n}
+        if confirm is not None and not confirm(counts):
+            print("Aborted.")
+            return
+        for column, table, key in (
+            ("experiments_ids", "experiments", "id"),
+            ("overview_records_ids", "overview_records", "filename"),
+        ):
+            ids = [
+                row[0]
+                for row in con.execute(f"SELECT {key} FROM {table} WHERE assembly_name = ?", [name]).fetchall()
+            ]
+            if ids:
+                # NULL, not an empty list, when a session has no record left
+                con.execute(
+                    f"UPDATE users SET {column} = "
+                    f"nullif([x for x in {column} if NOT list_contains($1, x)], []) "
+                    f"WHERE list_has_any({column}, $1)",
+                    [ids],
+                )
+        for table, condition in targets:
+            con.execute(f"DELETE FROM {table} WHERE {condition}", [name])
+        print(f"Deleted assembly '{name}' and its data ({sum(counts.values())} rows).")
+        _log_operation(con, "delete", "assemblies", name, details={"deleted": counts})
     except Exception as exc:
         _log_operation(con, "delete", "assemblies", name, status="error", details={"error": str(exc)})
         raise

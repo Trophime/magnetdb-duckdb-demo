@@ -1786,6 +1786,130 @@ def test_delete_assembly_removes_experiments(con_populated):
     assert count == 0
 
 
+def _tables_under_assemblies(con) -> set[str]:
+    """Tables that refer to assemblies through foreign keys, directly or not."""
+    edges = con.execute(
+        "SELECT table_name, regexp_extract(constraint_text, 'REFERENCES (\\w+)', 1) "
+        "FROM duckdb_constraints() WHERE constraint_type = 'FOREIGN KEY'"
+    ).fetchall()
+    found, todo = set(), ["assemblies"]
+    while todo:
+        parent = todo.pop()
+        children = {child for child, ref in edges if ref == parent} - found
+        found |= children
+        todo += children
+    return found
+
+
+def _add_assembly_data(con, assembly: str, n: int) -> None:
+    """One row for *assembly* in every table that refers to it; *n* is the id of its files."""
+    if not exists(con, "assemblies", assembly):
+        insert_assembly(
+            con, {**ASSEMBLY_DATA, "name": assembly, "status": "in_study"}, verbose=False
+        )
+    con.execute("INSERT INTO assembly_magnets (assembly_name, magnet_name) VALUES (?, 'MAG_01')", [assembly])
+    con.execute(
+        "INSERT INTO housing_config_versions (name, valid_from, overrides) "
+        "VALUES ('V1', '2020-01-01', '{}') ON CONFLICT DO NOTHING"
+    )
+    con.execute(
+        "INSERT INTO pupitre_etl_magnet (assembly_name, magnet_name, housing_version, spec) "
+        "VALUES (?, 'MAG_01', 'V1', '{}')", [assembly]
+    )
+    con.execute("INSERT INTO experiments (id, name, file, assembly_name) VALUES (?, ?, ?, ?)",
+                [n, f"{n}.txt", f"{n}.txt", assembly])
+    con.execute("INSERT INTO operationaldata (id, name, file, assembly_name) VALUES (?, ?, ?, ?)",
+                [n, f"{n}.tdms", f"{n}.tdms", assembly])
+    con.execute("INSERT INTO overview_records (filename, assembly_name) VALUES (?, ?)", [f"ov{n}", assembly])
+    for key, prefix in (("experiment_id", "exp"), ("operationaldata_id", "op")):
+        con.execute(f"INSERT INTO {prefix}_stats_processed ({key}) VALUES (?)", [n])
+        con.execute(f"INSERT INTO {prefix}_run_scalars ({key}, channel, value) VALUES (?, 'energy_j', 1)", [n])
+        con.execute(
+            f"INSERT INTO {prefix}_assembly_bin_stats "
+            f"({key}, field_bin_low, field_bin_high, channel, n_samples, sum_dt) "
+            "VALUES (?, 0, 1, 'Ptot', 1, 1)", [n]
+        )
+        con.execute(
+            f"INSERT INTO {prefix}_part_bin_stats "
+            f"({key}, part_name, field_bin_low, field_bin_high, channel, n_samples, sum_dt) "
+            "VALUES (?, 'HELIX_01', 0, 1, 'Ucoil', 1, 1)", [n]
+        )
+    con.execute(
+        "INSERT INTO hoop_stress_processed (experiment_id, bin_config, magnet_type) VALUES (?, '', 'insert')", [n]
+    )
+    con.execute(
+        "INSERT INTO hoop_stress_bin_stats "
+        "(experiment_id, part_name, stress_bin_low, stress_bin_high, n_samples, sum_dt) "
+        "VALUES (?, 'HELIX_01', 0, 1, 1, 1)", [n]
+    )
+    con.execute("INSERT INTO hoop_stress_fatigue VALUES (?, 'HELIX_01', 1, 1)", [n])
+    con.execute("INSERT INTO hoop_stress_fatigue_bins VALUES (?, 'HELIX_01', 0, 1, 0, 1, 1)", [n])
+    for table, key in (("experiments", str(n)), ("overview_records", f"ov{n}")):
+        con.execute(
+            "INSERT INTO record_tags (record_table, record_key, tag, rule) "
+            "VALUES (?, ?, 'check:dcct_mismatch', 'r')", [table, key]
+        )
+
+
+@pytest.fixture
+def con_two_assemblies(con_populated):
+    """ASSEMBLY_01 (files 1) and ASSEMBLY_02 (files 2), each with a row in every dependent table."""
+    _add_assembly_data(con_populated, "ASSEMBLY_01", 1)
+    _add_assembly_data(con_populated, "ASSEMBLY_02", 2)
+    return con_populated
+
+
+def test_delete_assembly_removes_all_its_data_and_only_its_data(con_two_assemblies):
+    con = con_two_assemblies
+    tables = _tables_under_assemblies(con) | {"assemblies", "record_tags"}
+
+    def counts() -> dict[str, int]:
+        return {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in sorted(tables)}
+
+    before = counts()
+    # a table missing here refers to assemblies: add it to _add_assembly_data
+    # and to delete_assembly
+    assert [t for t, n in before.items() if n < 2] == []
+    delete_assembly(con, "ASSEMBLY_01")
+    assert counts() == {t: n // 2 for t, n in before.items()}
+    assert exists(con, "assemblies", "ASSEMBLY_02")
+    assert con.execute("SELECT list(id) FROM experiments").fetchone()[0] == [2]
+    assert con.execute("SELECT list(DISTINCT record_key ORDER BY record_key) FROM record_tags").fetchone()[0] == ["2", "ov2"]
+
+
+def test_delete_assembly_unlinks_user_sessions(con_two_assemblies):
+    con = con_two_assemblies
+    con.execute(
+        "INSERT INTO users (acronym, experiments_ids, overview_records_ids) VALUES "
+        "('only', [1], ['ov1']), ('shared', [1, 2], ['ov2', 'ov1']), ('other', [2], ['ov2']), ('none', NULL, NULL)"
+    )
+    delete_assembly(con, "ASSEMBLY_01")
+    rows = con.execute("SELECT acronym, experiments_ids, overview_records_ids FROM users ORDER BY 1").fetchall()
+    assert rows == [
+        ("none", None, None), ("only", None, None), ("other", [2], ["ov2"]), ("shared", [2], ["ov2"]),
+    ]
+
+
+def test_delete_assembly_logs_the_row_counts(con_two_assemblies):
+    delete_assembly(con_two_assemblies, "ASSEMBLY_01")
+    details = con_two_assemblies.execute(
+        "SELECT details FROM operation_log WHERE operation = 'delete' AND record_name = 'ASSEMBLY_01'"
+    ).fetchone()[0]
+    deleted = json.loads(details)["deleted"]
+    assert deleted["experiments"] == 1
+    assert deleted["exp_run_scalars"] == 1
+    assert deleted["record_tags"] == 2
+
+
+def test_delete_assembly_not_confirmed_changes_nothing(con_two_assemblies, capsys):
+    seen = []
+    delete_assembly(con_two_assemblies, "ASSEMBLY_01", confirm=lambda counts: seen.append(counts))
+    assert seen[0]["overview_records"] == 1
+    assert exists(con_two_assemblies, "assemblies", "ASSEMBLY_01")
+    assert con_two_assemblies.execute("SELECT COUNT(*) FROM exp_run_scalars").fetchone()[0] == 2
+    assert "Aborted" in capsys.readouterr().out
+
+
 def test_delete_assembly_not_found(con, capsys):
     delete_assembly(con, "NONEXISTENT")
     assert "not found" in capsys.readouterr().out
