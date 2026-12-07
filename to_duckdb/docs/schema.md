@@ -32,7 +32,7 @@ overview_records     processed overview file metadata (OverviewRecord, no raw da
 users                one row per EXPERIENCES_LOG session (acronym, housing, hstart, hstop),
                      joined (fuzzy) with proposal data: research area, call number,
                      access mode; experiments_ids / overview_records_ids link its records
-operation_log        audit trail — one row per crud.py/populate.py mutating call, with
+operation_log        audit trail — one row per crud/populate.py mutating call, with
                      status (ok/error) and minimal details (IDs via operation_log_id_seq)
 
 ── Operational statistics ───────────────────────────────────────────────────

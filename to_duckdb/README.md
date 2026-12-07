@@ -21,7 +21,7 @@ to_duckdb/
 ├── src/magnetdb_duckdb/         ← the package (imported as magnetdb_duckdb.<module>)
 │   ├── schema.py                ← canonical DDL (single source of truth)
 │   ├── schema_diagram.py        ← text summary + graphical ER diagram
-│   ├── crud.py                  ← low-level CRUD helpers
+│   ├── crud/                    ← low-level CRUD helpers, one module per entity
 │   ├── populate.py              ← filesystem scanning for TDMS / pupitre files
 │   ├── magnetdb.py              ← unified CLI
 │   ├── compute_exp_stats.py     ← ingest per-file experiment statistics
