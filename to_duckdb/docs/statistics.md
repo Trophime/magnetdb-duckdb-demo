@@ -9,7 +9,7 @@ Two parallel pipelines exist:
 | Operational | `operationaldata` | `op_run_scalars`, `op_assembly_bin_stats`, `op_part_bin_stats`, `op_stats_processed` | `compute_op_stats.py` |
 | Experiment | `experiments` | `exp_run_scalars`, `exp_assembly_bin_stats`, `exp_part_bin_stats`, `exp_stats_processed` | `compute_exp_stats.py` |
 
-Both pipelines produce identical column structures and the same aggregation primitives.
+Both pipelines produce identical column structures and the same aggregation primitives; a few scalars differ (see [Computed quantities](#computed-quantities-both-pipelines)).
 
 ---
 
@@ -42,9 +42,10 @@ python compute_op_stats.py --db magnetdb.duckdb --records-base /path/to/records 
 python compute_op_stats.py --db magnetdb.duckdb --records-base /path/to/records \
     --assembly M9_A230801_00 --type Pupitre
 
-# Custom field bins as low:high pairs, comma-separated
+# Custom field bins as low:high pairs, comma-separated. Leave no gap: samples
+# whose field is in no bin are dropped from the bin statistics
 python compute_op_stats.py --db magnetdb.duckdb --records-base /path/to/records \
-    --assembly M9_A230801_00 --bins "0:0.1,0.1:5,5:10,10:15,15:20,25:30,30:35,35:40,40:45"
+    --assembly M9_A230801_00 --bins "0:0.1,0.1:5,5:10,10:15,15:20,20:25,25:30,30:35,35:40,40:45"
 
 # Re-compute already-processed files (e.g. after changing bins)
 python compute_op_stats.py --db magnetdb.duckdb --records-base /path/to/records \
@@ -53,12 +54,12 @@ python compute_op_stats.py --db magnetdb.duckdb --records-base /path/to/records 
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--db` | `magnetdb.duckdb` | DuckDB file |
-| `--records-base` | `records/` | Directory containing the raw record files |
-| `--assembly` | — | Assembly name (FK into `assemblies`) |
+| `--db` | `test-magnetdb.duckdb` | DuckDB file |
+| `--records-base` | parent of python_magnetrun's `PUPITRE_DATA_DIR` | Root of the records tree (`operationaldata.file` is relative to it) |
+| `--assembly` | *(required)* | Assembly name (FK into `assemblies`) |
 | `--type` | all | Filter `operationaldata` by type (`Pupitre`, `Archive`, …) |
 | `--bins` | 10-bin set (0–45 T) | Field bins as `lo:hi,lo:hi,...` pairs in Tesla |
-| `--channels` | `Pmagnet,Ptot,tsb,teb,debitbrut` | Assembly-level channels for `op_assembly_bin_stats` |
+| `--channels` | `Field,Pmagnet,Ptot,tsb,teb,debitbrut` | Assembly-level channels for `op_assembly_bin_stats` |
 | `--flow-to-m3s` | `1/3600` | Unit conversion for `debitbrut` → m³/s (default assumes m³/h) |
 | `--reprocess` | off | Overwrite already-processed files |
 | `--quiet` | off | Suppress per-file progress output |
@@ -89,12 +90,12 @@ python compute_exp_stats.py --db magnetdb.duckdb --assembly M10_A250429_00 --rep
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--db` | `magnetdb.duckdb` | DuckDB file |
-| `--assembly` | — | Assembly name (FK into `assemblies`) |
-| `--records-base` | `/mnt/LNCMIG-Data/records` | Root directory for record files |
+| `--db` | `test-magnetdb.duckdb` | DuckDB file |
+| `--assembly` | *(required)* | Assembly name (FK into `assemblies`) |
+| `--records-base` | parent of python_magnetrun's `PUPITRE_DATA_DIR` | Root directory for record files |
 | `--srv-subdir` | `srv-data-install` | Subdirectory under `records-base` containing pupitre TXT files |
 | `--bins` | 10-bin set (0–45 T) | Field bins as `lo:hi,lo:hi,...` pairs in Tesla |
-| `--channels` | `Pmagnet,Ptot,tsb,teb,debitbrut` | Assembly-level channels for `exp_assembly_bin_stats` |
+| `--channels` | `Field,Pmagnet,Ptot,tsb,teb,debitbrut` | Assembly-level channels for `exp_assembly_bin_stats` |
 | `--flow-to-m3s` | `1/3600` | Unit conversion for `debitbrut` → m³/s (default assumes m³/h) |
 | `--reprocess` | off | Overwrite already-processed experiments |
 | `--quiet` | off | Suppress per-file progress output |
@@ -109,9 +110,13 @@ python compute_exp_stats.py --db magnetdb.duckdb --assembly M10_A250429_00 --rep
 | `heat_extracted_j` | `Σ((tsb−teb) · Q_m³s · ρ·cₚ · dt)` | Heat estimate |
 | `duration_s` | `Σ(dt)` | Total run duration |
 | `duration_field_on_s` | `Σ(dt)` where `Field > 0.1 T` | Magnet-on time |
+| `field_max`, `field_mean`, `field_median`, `field_std` | statistics of `Field` over the run | `exp_run_scalars` only |
+| `teb_mean`, `teb_count`, `bp_mean`, `bp_count` | mean and sample count of `teb` / `BP` | `op_run_scalars` only; used by [`populate overview-records-from-operationaldata`](populate.md#populate-overview-records-from-operationaldata) |
+
+Only the first four are additive; `query_cumstats.py` totals no other.
 
 *Assembly-level bins (`op_assembly_bin_stats` / `exp_assembly_bin_stats`)* — one row per (file, bin, channel):
-`Pmagnet`, `Ptot`, `tsb`, `teb`, `debitbrut` (configurable via `--channels`).
+`Field`, `Pmagnet`, `Ptot`, `tsb`, `teb`, `debitbrut` (configurable via `--channels`).
 
 *Per-part bins (`op_part_bin_stats` / `exp_part_bin_stats`)* — one row per (file, part, bin, channel):
 `Icoil`, `Ucoil`, `hoop_stress_proxy` (= I², proportional to σ_θ).
@@ -121,19 +126,19 @@ Only rows where `|Icoil| > 0.1 A` are included so idle periods do not dilute the
 
 ## Querying cumulative statistics — `query_cumstats.py`
 
-All queries are read-only. Operational and experiment subcommands follow the same pattern.
+All queries are read-only. Operational and experiment subcommands follow the same pattern; full reference in [query_cumstats.md](query_cumstats.md).
 
 ```bash
 # ── Operational data ─────────────────────────────────────────────────────────
 
 # Scalar totals for an assembly (energy, heat, duration)
-python ../apps/tutorials/query_cumstats.py --db magnetdb.duckdb --assembly M9_A19061901_00 scalars
+python ../apps/tutorials/query_cumstats.py --db magnetdb.duckdb --assembly M9_A190619_00 scalars
 
 # Field-bin distributions at assembly level (all channels)
-python ../apps/tutorials/query_cumstats.py --db magnetdb.duckdb --assembly M9_A19061901_00 assembly-bins
+python ../apps/tutorials/query_cumstats.py --db magnetdb.duckdb --assembly M9_A190619_00 assembly-bins
 
 # Selected channels with bar-chart plots
-python ../apps/tutorials/query_cumstats.py --db magnetdb.duckdb --assembly M9_A19061901_00 assembly-bins \
+python ../apps/tutorials/query_cumstats.py --db magnetdb.duckdb --assembly M9_A190619_00 assembly-bins \
     --channels Ptot,tsb --plot
 
 # Per-part stats for all parts of a magnet
@@ -143,7 +148,7 @@ python ../apps/tutorials/query_cumstats.py --db magnetdb.duckdb --magnet M9Bitte
 python ../apps/tutorials/query_cumstats.py --db magnetdb.duckdb --part M9Bi part-bins \
     --channels Icoil,hoop_stress_proxy --plot
 
-# ── Experiment data ───────────────────────────────────────────────────────────
+# ── Experiment data ──────────────────────────────────────────────────────────
 
 # Scalar totals across all experiments for an assembly
 python ../apps/tutorials/query_cumstats.py --db magnetdb.duckdb --assembly M10_A250429_00 exp-scalars
@@ -168,6 +173,7 @@ python ../apps/tutorials/query_cumstats.py --db magnetdb.duckdb --part M10Bi exp
 | `part-bins` | `--part` | `op_part_bin_stats` |
 | `exp-scalars` | `--assembly` or `--magnet` | `exp_run_scalars` |
 | `exp-assembly-bins` | `--assembly` | `exp_assembly_bin_stats` |
+| `exp-magnet-bins` | `--magnet` | `exp_part_bin_stats` |
 | `exp-part-bins` | `--part` | `exp_part_bin_stats` |
 
 Add `--channels ch1,ch2` to restrict the channel output.  
