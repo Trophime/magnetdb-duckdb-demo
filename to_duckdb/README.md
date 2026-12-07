@@ -27,6 +27,7 @@ to_duckdb/
 │   ├── commands/                ← its commands: handlers and options, one module per command
 │   ├── compute_exp_stats.py     ← ingest per-file experiment statistics
 │   ├── compute_op_stats.py      ← ingest per-file operational statistics
+│   ├── file_stats.py            ← code shared by the two scripts above
 │   ├── compute_hoop_stats.py    ← ingest per-file hoop-stress statistics
 │   ├── stress_map.py            ← hoop-stress analysis library (geometry, plots)
 │   ├── impact.py                ← impact of updates on stored results (stale marking)

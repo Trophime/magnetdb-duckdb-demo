@@ -11,6 +11,9 @@ from magnetdb_duckdb.commands.loading import _add_assembly as add_assembly
 from magnetdb_duckdb.commands.loading import _add_magnet as add_magnet
 from tests.conftest import ASSEMBLY_JSON, MAGNET_JSON
 
+# what the tests replace to avoid reading files
+LOAD_FILE = "magnetdb_duckdb.file_stats.load_file"
+
 ASSEMBLY = ASSEMBLY_JSON["name"]
 HOUSING = ASSEMBLY_JSON["housing"]
 
@@ -114,6 +117,67 @@ def test_ingest_assembly_counts_missing(tmp_path, script):
     assert len(results["errors"]) == 2
 
 
+# --- Stored rows --------------------------------------------------------------
+
+
+def test_stored_statistics(tmp_path, monkeypatch, script):
+    """Scalars, bin statistics and bookkeeping of one file, in the tables of the script."""
+    db = _db(tmp_path, ["a.txt"])
+    with duckdb.connect(str(db), read_only=True) as con:
+        part, coil = con.execute(
+            "SELECT part_name, coil_index FROM magnet_parts WHERE coil_index IS NOT NULL ORDER BY coil_index"
+        ).fetchone()
+    df = pd.DataFrame(
+        {
+            "Field": [0.0, 1.0, 7.0, 7.0, -2.0],
+            "dt": [0.0, 1.0, 1.0, 2.0, 1.0],
+            "Ptot": [0.0, 1.0, 2.0, 2.0, 0.0],
+            f"Icoil{coil}": [0.0, 100.0, 200.0, 200.0, 100.0],
+            f"Ucoil{coil}": [0.0, 1.0, 2.0, 3.0, 1.0],
+        }
+    )
+    monkeypatch.setattr(LOAD_FILE, lambda _path: (df, {}))
+
+    assert script[2](db, tmp_path)["new"] == 1
+
+    prefix = "op" if script[0] is compute_op_stats else "exp"
+    with duckdb.connect(str(db), read_only=True) as con:
+        scalars = dict(con.execute(f"SELECT channel, value FROM {prefix}_run_scalars").fetchall())
+        columns = "field_bin_low, field_bin_high, channel, n_samples, sum_dt, sum_x_dt, sum_x2_dt, min_x, max_x"
+        assembly_rows = con.execute(
+            f"SELECT {columns} FROM {prefix}_assembly_bin_stats ORDER BY channel, field_bin_low"
+        ).fetchall()
+        part_rows = con.execute(
+            f"SELECT part_name, {columns} FROM {prefix}_part_bin_stats ORDER BY channel, field_bin_low"
+        ).fetchall()
+        processed = con.execute(f"SELECT n_rows, dt_median FROM {prefix}_stats_processed").fetchall()
+        status = con.execute("SELECT status FROM experiments").fetchone()[0]
+
+    assert scalars["duration_s"] == 5.0
+    assert scalars["energy_j"] == 7.0e6
+    assert ("field_max" in scalars) == (prefix == "exp")
+    # the sample at -2 T is in no bin
+    assert assembly_rows == [
+        (0.0, 0.1, "Field", 1, 0.0, 0.0, 0.0, 0.0, 0.0),
+        (0.1, 5.0, "Field", 1, 1.0, 1.0, 1.0, 1.0, 1.0),
+        (5.0, 10.0, "Field", 2, 3.0, 21.0, 147.0, 7.0, 7.0),
+        (0.0, 0.1, "Ptot", 1, 0.0, 0.0, 0.0, 0.0, 0.0),
+        (0.1, 5.0, "Ptot", 1, 1.0, 1.0, 1.0, 1.0, 1.0),
+        (5.0, 10.0, "Ptot", 2, 3.0, 6.0, 12.0, 2.0, 2.0),
+    ]
+    # no row for the 0-0.1 T bin: the coil carries no current there
+    assert part_rows == [
+        (part, 0.1, 5.0, "Icoil", 1, 1.0, 100.0, 1.0e4, 100.0, 100.0),
+        (part, 5.0, 10.0, "Icoil", 2, 3.0, 600.0, 1.2e5, 200.0, 200.0),
+        (part, 0.1, 5.0, "Ucoil", 1, 1.0, 1.0, 1.0, 1.0, 1.0),
+        (part, 5.0, 10.0, "Ucoil", 2, 3.0, 8.0, 22.0, 2.0, 3.0),
+        (part, 0.1, 5.0, "hoop_stress_proxy", 1, 1.0, 1.0e4, 1.0e8, 1.0e4, 1.0e4),
+        (part, 5.0, 10.0, "hoop_stress_proxy", 2, 3.0, 1.2e5, 4.8e9, 4.0e4, 4.0e4),
+    ]
+    assert processed == [(5, 1.0)]
+    assert (status == "STATS DONE") == (prefix == "exp")
+
+
 # --- I/O errors (rclone mount drops) -----------------------------------------
 
 
@@ -128,8 +192,8 @@ def _readable():
     return pd.DataFrame({"Field": [0.0, 1.5], "dt": [0.0, 1.0]}), {}
 
 
-def _fake_load(monkeypatch, script, fail):
-    """Replace the script's load_file; raise ``fail(path, n)`` (n = call number for that file) when not None."""
+def _fake_load(monkeypatch, fail):
+    """Replace load_file; raise ``fail(path, n)`` (n = call number for that file) when not None."""
     calls = {}
 
     def load(path):
@@ -139,7 +203,7 @@ def _fake_load(monkeypatch, script, fail):
             raise exc
         return _readable()
 
-    monkeypatch.setattr(script[0], "load_file", load)
+    monkeypatch.setattr(LOAD_FILE, load)
     return calls
 
 
@@ -150,7 +214,7 @@ def _eio():
 def test_transient_io_error_is_retried(tmp_path, monkeypatch, no_wait, script):
     db = _db(tmp_path, ["a.txt"])
     records = _records(tmp_path)
-    calls = _fake_load(monkeypatch, script, lambda _path, n: _eio() if n == 1 else None)
+    calls = _fake_load(monkeypatch, lambda _path, n: _eio() if n == 1 else None)
 
     results = script[2](db, records)
 
@@ -165,7 +229,7 @@ def test_persistent_io_error_on_one_file_is_left_for_next_run(tmp_path, monkeypa
     db = _db(tmp_path, ["a.txt", "b.txt"])
     records = _records(tmp_path)
     calls = _fake_load(
-        monkeypatch, script, lambda path, _n: _eio() if path.name == "b.txt" else None
+        monkeypatch, lambda path, _n: _eio() if path.name == "b.txt" else None
     )
 
     results = script[2](db, records)
@@ -178,7 +242,7 @@ def test_persistent_io_error_on_one_file_is_left_for_next_run(tmp_path, monkeypa
     _main(monkeypatch, script, db, records)  # no SystemExit: b.txt failed alone
 
     # b.txt was not marked processed: the next run (mount back) picks it up.
-    _fake_load(monkeypatch, script, lambda _path, _n: None)
+    _fake_load(monkeypatch, lambda _path, _n: None)
     rerun = script[2](db, records)
     assert (rerun["new"], rerun["skipped"]) == (1, 1)
 
@@ -186,7 +250,7 @@ def test_persistent_io_error_on_one_file_is_left_for_next_run(tmp_path, monkeypa
 def test_mount_down_aborts_and_exits_1(tmp_path, monkeypatch, capsys, no_wait, script):
     db = _db(tmp_path, ["a.txt", "b.txt", "c.txt", "d.txt"])
     records = _records(tmp_path)
-    calls = _fake_load(monkeypatch, script, lambda _path, _n: _eio())
+    calls = _fake_load(monkeypatch, lambda _path, _n: _eio())
 
     results = script[2](db, records)
 
@@ -204,7 +268,7 @@ def test_non_io_os_error_is_not_retried(tmp_path, monkeypatch, no_wait, script):
     db = _db(tmp_path, ["a.txt"])
     records = _records(tmp_path)
     calls = _fake_load(
-        monkeypatch, script, lambda _path, _n: OSError(errno.EACCES, "Permission denied")
+        monkeypatch, lambda _path, _n: OSError(errno.EACCES, "Permission denied")
     )
 
     with pytest.raises(OSError) as exc:

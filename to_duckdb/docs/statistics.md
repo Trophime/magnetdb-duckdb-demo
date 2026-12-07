@@ -9,7 +9,7 @@ Two parallel pipelines exist:
 | Operational | `operationaldata` | `op_run_scalars`, `op_assembly_bin_stats`, `op_part_bin_stats`, `op_stats_processed` | `compute_op_stats.py` |
 | Experiment | `experiments` | `exp_run_scalars`, `exp_assembly_bin_stats`, `exp_part_bin_stats`, `exp_stats_processed` | `compute_exp_stats.py` |
 
-Both pipelines produce identical column structures and the same aggregation primitives; a few scalars differ (see [Computed quantities](#computed-quantities-both-pipelines)).
+Both scripts use the same code (`magnetdb_duckdb/file_stats.py`: loading, calculations, database writes, common options) and produce identical column structures; they differ in the files they choose and in a few scalars (see [Computed quantities](#computed-quantities-both-pipelines)).
 
 ---
 
@@ -43,7 +43,8 @@ python compute_op_stats.py --db magnetdb.duckdb --records-base /path/to/records 
     --assembly M9_A230801_00 --type Pupitre
 
 # Custom field bins as low:high pairs, comma-separated. Leave no gap: samples
-# whose field is in no bin are dropped from the bin statistics
+# whose field is in no bin (a negative one included) are dropped from the bin
+# statistics
 python compute_op_stats.py --db magnetdb.duckdb --records-base /path/to/records \
     --assembly M9_A230801_00 --bins "0:0.1,0.1:5,5:10,10:15,15:20,20:25,25:30,30:35,35:40,40:45"
 
@@ -109,7 +110,7 @@ python compute_exp_stats.py --db magnetdb.duckdb --assembly M10_A250429_00 --rep
 | `energy_j` | `Σ(Ptot · dt)` | Electricity billing |
 | `heat_extracted_j` | `Σ((tsb−teb) · Q_m³s · ρ·cₚ · dt)` | Heat given to the river water; overestimated, see [below](#heat-extracted-exceeds-the-electrical-energy) |
 | `duration_s` | `Σ(dt)` | Total run duration |
-| `duration_field_on_s` | `Σ(dt)` where `Field > 0.1 T` | Magnet-on time |
+| `duration_field_on_s` | `Σ(dt)` where `abs(Field) > 0.1 T` | Magnet-on time, whatever the polarity (`op_run_scalars` computed before 2026-12-07 used the signed field: 12 short M5, M7 and M8 files are at 0) |
 | `field_max`, `field_mean`, `field_median`, `field_std` | statistics of `Field` over the run | `exp_run_scalars` only |
 | `teb_mean`, `teb_count`, `bp_mean`, `bp_count` | mean and sample count of `teb` / `BP` | `op_run_scalars` only; used by [`populate overview-records-from-operationaldata`](populate.md#populate-overview-records-from-operationaldata) |
 

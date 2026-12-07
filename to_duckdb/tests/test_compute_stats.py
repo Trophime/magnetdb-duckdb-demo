@@ -1,4 +1,4 @@
-"""Tests for compute_scalars() / load_file() in compute_exp_stats.py / compute_op_stats.py."""
+"""Tests for compute_scalars() in compute_exp_stats.py / compute_op_stats.py, and file_stats.load_file()."""
 
 import errno
 
@@ -9,12 +9,10 @@ from pint import DimensionalityError
 from python_magnetrun.magnetdata_base import _make_ureg
 
 from magnetdb_duckdb.compute_exp_stats import compute_scalars as compute_exp_scalars
-from magnetdb_duckdb.compute_exp_stats import load_file as load_exp_file
 from magnetdb_duckdb.compute_op_stats import compute_scalars as compute_op_scalars
-from magnetdb_duckdb.compute_op_stats import load_file as load_op_file
+from magnetdb_duckdb.file_stats import load_file
 
 _SCALAR_FNS = [compute_exp_scalars, compute_op_scalars]
-_LOAD_FNS = [load_exp_file, load_op_file]
 
 _PUPITRE_BODY = (
     "Date\tTime\tField\n"
@@ -56,6 +54,15 @@ def test_energy_j_rejects_incompatible_declared_unit(compute_scalars):
     units = {"Ptot": ("I", ureg.ampere)}
     with pytest.raises(DimensionalityError):
         compute_scalars(_make_df(), units=units)
+
+
+@pytest.mark.parametrize("compute_scalars", _SCALAR_FNS)
+def test_field_on_counts_both_polarities(compute_scalars):
+    """Field on means |Field| > 0.1 T: a reversed magnet is on, a small negative offset is not."""
+    df = pd.DataFrame({"Field": [-2.0, -0.05, 3.0, 0.05], "dt": [1.0, 10.0, 100.0, 1000.0]})
+    scalars = compute_scalars(df)
+    assert scalars["duration_field_on_s"] == 101.0
+    assert scalars["duration_s"] == 1111.0
 
 
 def test_op_scalars_store_teb_and_bp_sample_means_and_counts():
@@ -103,8 +110,7 @@ def _failing_load(_filename):
     raise RuntimeError("reader unavailable")
 
 
-@pytest.mark.parametrize("load_file", _LOAD_FNS)
-def test_load_file_converts_polars_data(load_file, tmp_path, monkeypatch):
+def test_load_file_converts_polars_data(tmp_path, monkeypatch):
     # Content unreadable by the pandas fallback: only the fake reader yields Field.
     path = tmp_path / "2018.02.21 - 10:18:54.txt"
     path.write_text("not a pupitre file\n")
@@ -120,8 +126,7 @@ def test_load_file_converts_polars_data(load_file, tmp_path, monkeypatch):
     assert df["dt"].tolist() == [0.0, 1.0]
 
 
-@pytest.mark.parametrize("load_file", _LOAD_FNS)
-def test_load_file_fallback_skips_preamble(load_file, tmp_path, monkeypatch):
+def test_load_file_fallback_skips_preamble(tmp_path, monkeypatch):
     path = tmp_path / "2018.02.21 - 10:18:54.txt"
     path.write_text("16\tM15061601\n" + _PUPITRE_BODY)
     monkeypatch.setattr("python_magnetrun.magnetdata.load_magnetdata", _failing_load)
@@ -129,8 +134,7 @@ def test_load_file_fallback_skips_preamble(load_file, tmp_path, monkeypatch):
     assert df["Field"].tolist() == [0.0, 1.5]
 
 
-@pytest.mark.parametrize("load_file", _LOAD_FNS)
-def test_load_file_fallback_without_preamble(load_file, tmp_path, monkeypatch):
+def test_load_file_fallback_without_preamble(tmp_path, monkeypatch):
     path = tmp_path / "2018.02.21 - 10:18:54.txt"
     path.write_text(_PUPITRE_BODY)
     monkeypatch.setattr("python_magnetrun.magnetdata.load_magnetdata", _failing_load)
@@ -138,8 +142,7 @@ def test_load_file_fallback_without_preamble(load_file, tmp_path, monkeypatch):
     assert df["Field"].tolist() == [0.0, 1.5]
 
 
-@pytest.mark.parametrize("load_file", _LOAD_FNS)
-def test_load_file_fallback_drops_stale_tail(load_file, tmp_path, monkeypatch):
+def test_load_file_fallback_drops_stale_tail(tmp_path, monkeypatch):
     # Crash tail as in M10 "2024.12.05 - 11:16:02.txt": NUL padding, then older rows.
     path = tmp_path / "2018.02.21 - 10:18:54.txt"
     path.write_bytes(
@@ -156,8 +159,7 @@ def test_load_file_fallback_drops_stale_tail(load_file, tmp_path, monkeypatch):
     assert df["Field"].tolist() == [0.0, 1.5]
 
 
-@pytest.mark.parametrize("load_file", _LOAD_FNS)
-def test_load_file_reraises_io_error_while_reading(load_file, tmp_path, monkeypatch):
+def test_load_file_reraises_io_error_while_reading(tmp_path, monkeypatch):
     # rclone drop mid-read: both readers hit EIO; must not pass for a bad file.
     path = tmp_path / "2018.02.21 - 10:18:54.txt"
     path.write_text(_PUPITRE_BODY)
