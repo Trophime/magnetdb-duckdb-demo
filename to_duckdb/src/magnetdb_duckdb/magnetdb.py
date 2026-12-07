@@ -140,7 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     entity = parser.add_subparsers(
         dest="entity", required=True,
-        metavar="{list,check,db,material,part,magnet,assembly,housing,etl,tag,rule,experiments,operationaldata,overview-records,populate,hoop-stress}",
+        metavar="{list,check,db,material,part,magnet,assembly,housing,etl,tag,rule,experiments,operationaldata,log,overview-records,populate,hoop-stress}",
     )
     for module in _MODULES:
         module.add_parsers(entity)
