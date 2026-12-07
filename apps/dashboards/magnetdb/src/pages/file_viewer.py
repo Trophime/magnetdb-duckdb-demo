@@ -40,7 +40,7 @@ dash.register_page(
 def layout(assembly=None, file=None, **kwargs):
     return html.Div(
         [
-            dcc.Store(id="pending-auto-plot", data=["Field", "Champ_magn"]),
+            dcc.Store(id="fv-pending-auto-plot", data=["Field", "Champ_magn"]),
             html.Div(
                 [
                     html.H2(
@@ -71,14 +71,14 @@ def layout(assembly=None, file=None, **kwargs):
                         },
                     ),
                     selectors.cascading_selector(
-                        "dd-assembly", i18n._("Assembly"), 1, value=assembly
+                        "fv-assembly", i18n._("Assembly"), 1, value=assembly
                     ),
                     html.Br(),
                     html.Div(id="fv-magnets-table", style={"marginBottom": "10px"}),
                     html.Br(),
                     html.Label(i18n._("2. Choose File :"), style={"fontWeight": "bold"}),
                     dcc.Dropdown(
-                        id="dd-file",
+                        id="fv-file",
                         options=[file] if file else [],
                         value=file,
                         placeholder=i18n._("Choose a file..."),
@@ -97,7 +97,7 @@ def layout(assembly=None, file=None, **kwargs):
                         style={"fontWeight": "bold", "color": "#007bff"},
                     ),
                     dcc.Dropdown(
-                        id="dd-x-axis",
+                        id="fv-x-axis",
                         options=[
                             {"label": i18n._("Real Time (timestamp)"), "value": "timestamp"},
                             {"label": i18n._("Elapsed Time (t)"), "value": "t"},
@@ -110,11 +110,11 @@ def layout(assembly=None, file=None, **kwargs):
                     # C'est ce conteneur unique qui contiendra tout (Groupes + Checklist + Graphiques associés)
                     selectors.loading_region(
                         html.Div(
-                            id="sensors-selectors-container",
+                            id="fv-sensors-selectors-container",
                             children=[],
                             style={"marginTop": "10px"},
                         ),
-                        target_components={"sensors-selectors-container": "children"},
+                        target_components={"fv-sensors-selectors-container": "children"},
                     ),
                     style_editor.modal_component("fv"),
                     style_editor.download_store("fv"),
@@ -147,7 +147,7 @@ def layout(assembly=None, file=None, **kwargs):
                         i18n._("6. Downsampling Method:"), style={"fontWeight": "bold"}
                     ),
                     dcc.Dropdown(
-                        id="dropdown-downsampling",
+                        id="fv-downsampling",
                         options=["raw data", "LTTB", "minmax", "M4", "naive"],
                         value="LTTB",
                         clearable=False,
@@ -185,13 +185,13 @@ def update_filter_options(selected_db):
 
 # CALLBACK 0 : Met à jour la liste des assemblies en fonction de la Database sélectionnée et des filtres
 @dash.callback(
-    Output("dd-assembly", "options"),
-    Output("dd-assembly", "value"),
+    Output("fv-assembly", "options"),
+    Output("fv-assembly", "value"),
     Input("dd-database", "value"),
     Input("fv-housing-filter", "value"),
     Input("fv-year-filter", "value"),
     Input("fv-status-filter", "value"),
-    State("dd-assembly", "value"),
+    State("fv-assembly", "value"),
 )
 def update_assembly_dropdown(
     selected_db, selected_housing, selected_year, selected_status, current_assembly
@@ -233,8 +233,8 @@ def update_assembly_dropdown(
 
 # CALLBACK 1 : Met à jour la liste des fichiers en fonction du Assembly
 @dash.callback(
-    Output("dd-file", "options"),
-    Input("dd-assembly", "value"),
+    Output("fv-file", "options"),
+    Input("fv-assembly", "value"),
     Input("dd-database", "value"),
 )
 def update_file_dropdown(selected_assembly, selected_db):
@@ -256,8 +256,8 @@ def update_file_dropdown(selected_assembly, selected_db):
 
 @dash.callback(
     Output("fv-file-checks", "children"),
-    Input("dd-file", "value"),
-    Input("dd-assembly", "value"),
+    Input("fv-file", "value"),
+    Input("fv-assembly", "value"),
     Input("dd-database", "value"),
 )
 def update_file_checks_note(selected_file, selected_assembly, selected_db):
@@ -270,7 +270,7 @@ def update_file_checks_note(selected_file, selected_assembly, selected_db):
 
 @dash.callback(
     Output("fv-magnets-table", "children"),
-    Input("dd-assembly", "value"),
+    Input("fv-assembly", "value"),
     Input("dd-database", "value"),
 )
 def update_magnets_table(selected_assembly, selected_db):
@@ -280,10 +280,10 @@ def update_magnets_table(selected_assembly, selected_db):
 @dash.callback(
     Output("fv-file-stats", "children"),
     Output("fv-field-histogram", "figure"),
-    Input("dd-file", "value"),
-    Input("dd-assembly", "value"),
-    Input("dd-x-axis", "value"),
-    Input({"type": "dynamic-graph", "index": ALL}, "relayoutData"),
+    Input("fv-file", "value"),
+    Input("fv-assembly", "value"),
+    Input("fv-x-axis", "value"),
+    Input({"type": "fv-dynamic-graph", "index": ALL}, "relayoutData"),
     Input("dd-database", "value"),
 )
 def update_file_stats(selected_file, selected_assembly, x_mode, all_relayout_data, selected_db):
@@ -301,7 +301,7 @@ def update_file_stats(selected_file, selected_assembly, x_mode, all_relayout_dat
     # x-axis always resets to the full file.
     triggered_id = ctx.triggered_id
     x_range = None
-    if triggered_id not in ("dd-file", "dd-assembly", "dd-x-axis") and all_relayout_data:
+    if triggered_id not in ("fv-file", "fv-assembly", "fv-x-axis") and all_relayout_data:
         for relayout in all_relayout_data:
             if relayout:
                 if "xaxis.range[0]" in relayout:
@@ -382,7 +382,7 @@ def _sensor_group_block(group_name, options, saved_values, open_by_default=False
                         [
                             dcc.Checklist(
                                 id={
-                                    "type": "group-sensors-checklist",
+                                    "type": "fv-group-sensors-checklist",
                                     "index": group_name,
                                 },
                                 options=options,
@@ -408,7 +408,7 @@ def _sensor_group_block(group_name, options, saved_values, open_by_default=False
                             selectors.loading_region(
                                 selectors.graph(
                                     id={
-                                        "type": "dynamic-graph",
+                                        "type": "fv-dynamic-graph",
                                         "index": group_name,
                                     },
                                     style={"height": "350px"},
@@ -443,13 +443,13 @@ def _sensor_group_block(group_name, options, saved_values, open_by_default=False
 
 
 @dash.callback(
-    Output("sensors-selectors-container", "children"),
-    Output("pending-auto-plot", "data"),
-    Input("dd-file", "value"),
-    Input("dd-assembly", "value"),
-    State({"type": "group-sensors-checklist", "index": ALL}, "value"),
-    State({"type": "group-sensors-checklist", "index": ALL}, "id"),
-    State("pending-auto-plot", "data"),
+    Output("fv-sensors-selectors-container", "children"),
+    Output("fv-pending-auto-plot", "data"),
+    Input("fv-file", "value"),
+    Input("fv-assembly", "value"),
+    State({"type": "fv-group-sensors-checklist", "index": ALL}, "value"),
+    State({"type": "fv-group-sensors-checklist", "index": ALL}, "id"),
+    State("fv-pending-auto-plot", "data"),
 )
 def update_sensors_menus(
     selected_file,
@@ -558,15 +558,15 @@ def update_sensors_menus(
 
 
 @dash.callback(
-    Output({"type": "dynamic-graph", "index": ALL}, "figure"),
-    Input("dd-file", "value"),
-    Input("dd-assembly", "value"),
-    Input("dd-x-axis", "value"),
-    Input({"type": "group-sensors-checklist", "index": ALL}, "value"),
-    Input({"type": "group-sensors-checklist", "index": ALL}, "id"),
-    Input("dropdown-downsampling", "value"),
+    Output({"type": "fv-dynamic-graph", "index": ALL}, "figure"),
+    Input("fv-file", "value"),
+    Input("fv-assembly", "value"),
+    Input("fv-x-axis", "value"),
+    Input({"type": "fv-group-sensors-checklist", "index": ALL}, "value"),
+    Input({"type": "fv-group-sensors-checklist", "index": ALL}, "id"),
+    Input("fv-downsampling", "value"),
     Input("fv-style-version", "data"),
-    State({"type": "dynamic-graph", "index": ALL}, "relayoutData"),
+    State({"type": "fv-dynamic-graph", "index": ALL}, "relayoutData"),
     State("user-style", "data"),
 )
 def update_outputs(
@@ -608,9 +608,9 @@ def update_outputs(
     # On maintient le zoom SEULEMENT si l'action vient d'une case a cocher, d'un changement
     # d'algo de downsampling, ou d'une sauvegarde de style. Si on change de fichier ou d'axe X,
     # on veut que le graphique s'autoscale (remise a zero).
-    if triggered_id in ("dropdown-downsampling", "fv-style-version") or (
+    if triggered_id in ("fv-downsampling", "fv-style-version") or (
         isinstance(triggered_id, dict)
-        and triggered_id.get("type") == "group-sensors-checklist"
+        and triggered_id.get("type") == "fv-group-sensors-checklist"
     ):
         maintain_zoom = True
 
@@ -766,13 +766,13 @@ def update_outputs(
 @dash.callback(
     Output("fv-download-data", "data"),
     Input({"type": "fv-download-btn", "index": ALL}, "n_clicks"),
-    State("dd-file", "value"),
-    State("dd-assembly", "value"),
-    State("dd-x-axis", "value"),
-    State({"type": "group-sensors-checklist", "index": ALL}, "value"),
-    State({"type": "group-sensors-checklist", "index": ALL}, "id"),
-    State({"type": "dynamic-graph", "index": ALL}, "relayoutData"),
-    State({"type": "dynamic-graph", "index": ALL}, "id"),
+    State("fv-file", "value"),
+    State("fv-assembly", "value"),
+    State("fv-x-axis", "value"),
+    State({"type": "fv-group-sensors-checklist", "index": ALL}, "value"),
+    State({"type": "fv-group-sensors-checklist", "index": ALL}, "id"),
+    State({"type": "fv-dynamic-graph", "index": ALL}, "relayoutData"),
+    State({"type": "fv-dynamic-graph", "index": ALL}, "id"),
     prevent_initial_call=True,
 )
 def download_group_csv(
@@ -889,9 +889,9 @@ def download_group_csv(
 
 # CALLBACK 5 : Synchronisation du zoom entre tous les graphiques de la page Home
 @dash.callback(
-    Output({"type": "dynamic-graph", "index": ALL}, "figure", allow_duplicate=True),
-    Input({"type": "dynamic-graph", "index": ALL}, "relayoutData"),
-    State({"type": "dynamic-graph", "index": ALL}, "id"),
+    Output({"type": "fv-dynamic-graph", "index": ALL}, "figure", allow_duplicate=True),
+    Input({"type": "fv-dynamic-graph", "index": ALL}, "relayoutData"),
+    State({"type": "fv-dynamic-graph", "index": ALL}, "id"),
     prevent_initial_call=True,
 )
 def sync_zoom_home(relayout_data_list, graph_ids):
@@ -972,12 +972,12 @@ def _cursor_x_distance(a, b, x_mode):
 
 # CALLBACK 6 : Epingler/retirer une ligne verticale (curseur) sur un ou tous les graphiques
 @dash.callback(
-    Output({"type": "dynamic-graph", "index": ALL}, "figure", allow_duplicate=True),
-    Input({"type": "dynamic-graph", "index": ALL}, "clickData"),
-    State({"type": "dynamic-graph", "index": ALL}, "id"),
-    State({"type": "dynamic-graph", "index": ALL}, "figure"),
+    Output({"type": "fv-dynamic-graph", "index": ALL}, "figure", allow_duplicate=True),
+    Input({"type": "fv-dynamic-graph", "index": ALL}, "clickData"),
+    State({"type": "fv-dynamic-graph", "index": ALL}, "id"),
+    State({"type": "fv-dynamic-graph", "index": ALL}, "figure"),
     State("fv-sync-cursor-toggle", "value"),
-    State("dd-x-axis", "value"),
+    State("fv-x-axis", "value"),
     prevent_initial_call=True,
 )
 def pin_cursor_home(click_data_list, graph_ids, figures, sync_toggle, x_mode):
@@ -1027,9 +1027,9 @@ def pin_cursor_home(click_data_list, graph_ids, figures, sync_toggle, x_mode):
 
 
 @dash.callback(
-    Output({"type": "dynamic-graph", "index": ALL}, "figure", allow_duplicate=True),
+    Output({"type": "fv-dynamic-graph", "index": ALL}, "figure", allow_duplicate=True),
     Input("fv-clear-cursors-btn", "n_clicks"),
-    State({"type": "dynamic-graph", "index": ALL}, "id"),
+    State({"type": "fv-dynamic-graph", "index": ALL}, "id"),
     prevent_initial_call=True,
 )
 def clear_cursors_home(n_clicks, graph_ids):
@@ -1042,9 +1042,9 @@ def clear_cursors_home(n_clicks, graph_ids):
 
 
 @dash.callback(
-    Output({"type": "group-sensors-checklist", "index": ALL}, "value"),
-    Input("dd-file", "value"),
-    State({"type": "group-sensors-checklist", "index": ALL}, "id"),
+    Output({"type": "fv-group-sensors-checklist", "index": ALL}, "value"),
+    Input("fv-file", "value"),
+    State({"type": "fv-group-sensors-checklist", "index": ALL}, "id"),
     prevent_initial_call=True,
 )
 def reset_checklists(selected_file, all_checklists_ids):
@@ -1093,5 +1093,5 @@ def _style_context_fn(group_name, selected_file, selected_assembly):
 style_editor.register_callbacks(
     "fv",
     context_fn=_style_context_fn,
-    extra_states=[State("dd-file", "value"), State("dd-assembly", "value")],
+    extra_states=[State("fv-file", "value"), State("fv-assembly", "value")],
 )

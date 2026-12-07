@@ -30,7 +30,7 @@ dash.register_page(
 )
 
 
-# See file_viewer.py for the rationale behind seeding `dd-file`-style dropdowns
+# See file_viewer.py for the rationale behind seeding `fv-file`-style dropdowns
 # with their query-string value (assembly/file here) instead of waiting for
 # the options-loading callbacks.
 def layout(assembly=None, file=None, **kwargs):

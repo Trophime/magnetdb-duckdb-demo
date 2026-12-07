@@ -52,15 +52,6 @@ ZOOM_UTC = [pd.Timestamp("2025-12-02 13:32:00"), pd.Timestamp("2025-12-02 13:34:
 
 def _id(prefix, name):
     """Component id (or pattern-matching type) *name* of the viewer page *prefix*."""
-    if prefix == "fv":
-        return {
-            "file": "dd-file",
-            "downsampling": "dropdown-downsampling",
-            "sensors-selectors-container": "sensors-selectors-container",
-            "pending-auto-plot": "pending-auto-plot",
-            "dynamic-graph": "dynamic-graph",
-            "group-sensors-checklist": "group-sensors-checklist",
-        }[name]
     return f"{prefix}-{name}"
 
 

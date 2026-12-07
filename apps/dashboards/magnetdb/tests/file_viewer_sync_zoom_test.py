@@ -17,8 +17,8 @@ dash.Dash(__name__, use_pages=True, pages_folder="")
 
 from pages import file_viewer as fv  # noqa: E402
 
-GRAPH_A = {"type": "dynamic-graph", "index": "A"}
-GRAPH_B = {"type": "dynamic-graph", "index": "B"}
+GRAPH_A = {"type": "fv-dynamic-graph", "index": "A"}
+GRAPH_B = {"type": "fv-dynamic-graph", "index": "B"}
 
 
 def _sync_from_a(relayout_a):

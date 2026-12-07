@@ -972,7 +972,7 @@ def _check_flag(check):
 
 
 def file_option(file, check):
-    """Return the File viewer's ``dd-file`` option for *file*, coloured like its experiment row.
+    """Return the File viewer's ``fv-file`` option for *file*, coloured like its experiment row.
 
     Parameters
     ----------
