@@ -1,8 +1,8 @@
 # Plan: checks and tags for overview records (pupitre ↔ Overview)
 
-**Status (2026-12-07): approved, in progress; paused at step 3. The lag method
-is decided ([Lag method](#lag-method-decided-2026-12-07)); its implementation
-needs its own approved plan.**
+**Status (2026-12-07): approved, in progress. Step 3 done with the
+[lag method](#lag-method-decided-2026-12-07) decided that day. Next: the sign of
+the field and the time tolerance (user), then step 4.**
 
 Related:
 - [PLAN_file_check_rules.md](PLAN_file_check_rules.md): rules, tags and
@@ -95,11 +95,36 @@ tables.
    0 A). Unnormalised correlation of finite windows of plateau signals
    favours small shifts.
 
-   Since then, `record_checks.py` is committed in python_magnetrun
-   (`39d28ce`), still with `resample_1s`. The to_duckdb tests are committed as
-   expected failures (`xfail(strict=True)`) in `test_tags.py` and
-   `test_schema.py`; `test_check_overview_records.py` needs the module of
-   step 4.
+   **Done 2026-12-07** (python_magnetrun `38075ff`): drift removed from each
+   Overview file, lag by least squares. 38 tests pass, the two lag tests
+   included. The to_duckdb tests are committed as expected failures
+   (`xfail(strict=True)`) in `test_tags.py` and `test_schema.py`;
+   `test_check_overview_records.py` needs the module of step 4.
+
+   Run on 183 real pairs (M8, M9, M10, 2019–2026, the same as in the test
+   below):
+   - 182 lags, the last file has no varying current (error, as intended);
+     residual 11 A (median), at most 0.56 % of the current range for a limit
+     of 2 %; +3378 s on the three files of June 2020 (`lag_s` is positive when
+     the pupitre clock is ahead, the opposite of the offsets below).
+   - Files before late 2021 had no reference current: their group is
+     `Courants et Ref. Alimentations`, renamed by the TDMS reader but not
+     here. Fixed.
+   - **Field values** (171 pairs), for the tolerances:
+
+     | | Pairs with `Field_scale` > 0.5 % | `Field_time` of the others, p50 / p95 / max |
+     |---|---|---|
+     | signed fields (current code) | 21 | — |
+     | absolute values | 19 | 0.16 % / 0.46 % / 1.14 % (152 pairs) |
+
+     The pigbrother field is negative when the polarity is reversed, the
+     pupitre field never is: 4 pairs fail for that reason only. With absolute
+     values, a time tolerance of 1 % flags 1 pair of 152, 0.5 % flags 7.
+   - **The 19 scale mismatches are real differences between the two systems**,
+     not timing: e.g. M10 from 2025-11-27 to 2026-02-23, where the pigbrother
+     field is 0.54 times the pupitre one (3.293 against 7.332 G/A on GR2);
+     M10 2025-03-15, the reverse; M9 in February 2020, 14 % (5 pairs). To be
+     looked at once all records are checked.
 
 ## Lag method (decided 2026-12-07)
 
@@ -138,6 +163,23 @@ TDMS files with python_magnetrun, so the reading was checked on 2026-12-07:
 
 So pigbrother samples at about 4808 Hz and declares 4800 Hz. Default and
 ManuelTrig files are affected too.
+
+**Is the drift constant?** Short-time Fourier transform of the mains line in
+two M9 Archive files (120 Hz, 2 min windows, the 53 fast channels combined,
+2026-12-07):
+
+| File | Duration | Line (median) | Step error | Spread between windows |
+|---|---|---|---|---|
+| `M9_Archive_261104-1818` | 4.2 h | 49.917 Hz | 0.166 % | 19 mHz |
+| `M9_Archive_261028-1741` | 4.6 h | 49.923 Hz | 0.154 % | 17 mHz |
+
+The hourly medians stay within 49.91–49.93 Hz: no variation beyond what the
+grid itself does (about ±20 mHz, 0.04 %). The method sees the clock and the
+grid together, so it cannot show smaller clock variations, and one file gives
+the drift to about ±0.02 % only. The current ramps against Cirrus or the
+pupitre are more sensitive (a straight line within 0.1 s over several hours,
+magnet-scipy). One channel alone is too weak: the spread rises to 70–90 mHz.
+A constant ratio is justified.
 
 ### Why a constant lag is not enough
 
