@@ -240,9 +240,6 @@ def test_decommisioned_typo_migrated_to_disassembled(con):
     assert row[0] == "disassembled"
 
 
-# Red until PLAN_overview_record_checks.md is implemented; strict, so the
-# marker must be removed once the columns exist.
-@pytest.mark.xfail(strict=True, reason="PLAN_overview_record_checks.md not implemented")
 @pytest.mark.parametrize("column", ["checks", "checked_at"])
 def test_overview_records_check_columns_exist(con, column):
     assert column in _columns(con, "overview_records")

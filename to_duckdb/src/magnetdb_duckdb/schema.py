@@ -181,6 +181,13 @@ CREATE TABLE IF NOT EXISTS tags (
 INSERT INTO tags VALUES ('check:channel_not_empty', '#e2d9f3', 1,
     'A removed pupitre channel (Ucoil/Icoil/DRcoil/Tcal n) is not exactly 0')
     ON CONFLICT DO NOTHING;
+-- attached by the built-in field cross-check of overview records
+INSERT INTO tags VALUES ('check:field_scale_mismatch', '#cff4fc', 2,
+    'Pupitre and Overview fields differ by a factor (field factors in use)')
+    ON CONFLICT DO NOTHING;
+INSERT INTO tags VALUES ('check:field_time_mismatch', '#f7d6e6', 1,
+    'Pupitre and Overview fields differ over time once the clock lag is removed')
+    ON CONFLICT DO NOTHING;
 
 -- One rule: housing set (housing rule), assembly_name (assembly rule) or
 -- assembly_name + magnet_name (magnet rule); housing_version NULL = all versions.
@@ -202,8 +209,9 @@ CREATE TABLE IF NOT EXISTS check_rules (
     description     VARCHAR
 );
 
--- Tags attached by failed checks. record_key: experiments.id as text
--- (later overview_records.filename); rule: rule name, or ch<n> for a channel.
+-- Tags attached by failed checks. record_key: experiments.id as text, or
+-- overview_records.filename; rule: rule name, ch<n> for a channel, or
+-- Field_scale / Field_time.
 CREATE TABLE IF NOT EXISTS record_tags (
     record_table VARCHAR NOT NULL,
     record_key   VARCHAR NOT NULL,
@@ -280,6 +288,10 @@ ALTER TABLE overview_records ADD COLUMN IF NOT EXISTS plateaux JSON DEFAULT '{}'
 -- idempotent migration for databases that predate merged_into (dedup tombstone:
 -- NULL = live row; non-NULL = filename of the row this one was merged into)
 ALTER TABLE overview_records ADD COLUMN IF NOT EXISTS merged_into VARCHAR;
+-- Overview rules and field cross-check (check_overview_records.py); the clock
+-- lag of each pupitre file goes to sync_info.pupitre_lags
+ALTER TABLE overview_records ADD COLUMN IF NOT EXISTS checks     JSON DEFAULT '[]';
+ALTER TABLE overview_records ADD COLUMN IF NOT EXISTS checked_at TIMESTAMP;
 -- sources_signal_stats (pigbrother Stats files, formerly sources_stats) is
 -- renamed / added in ensure_schema(), after this script.
 

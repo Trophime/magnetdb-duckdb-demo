@@ -16,9 +16,11 @@ pupitre_etl_magnet   magnet wiring of the Pupitre ETL spec, one per (assembly, m
                      housing version): channels, remove, add
                      (experiments.etl_checks / etl_checked_at hold the ETL check results)
 tags                 file tags: name (<category>:<name>), color, severity, description
-                     (seeded: check:channel_not_empty) — see "File checks and tags"
+                     (seeded: check:channel_not_empty, check:field_scale_mismatch,
+                     check:field_time_mismatch) — see "File checks and tags"
 check_rules          check rules: expr, stat, tol, unit, tag; global, housing,
-                     assembly or magnet level, optionally one housing version
+                     assembly or magnet level, optionally one housing version;
+                     applies_to: experiments or overview_records
 record_tags          tags attached to records: (record_table, record_key, tag, rule)
                      with the failing value and tolerance
 assemblies           operational configurations (housing, commissioning dates)
@@ -86,6 +88,29 @@ colour the experiment by precedence: `unreadable` or a `load` error
 (`#f1aeb5`), `truncated` (`#ffe5d0`), then the tag with the highest
 `severity` (its `color`). A tag cannot use these two colours, the geometry-problem
 colour `#f8d7da`, the missing-date colour `#fff3cd`, or another tag's colour.
+
+### Overview records
+
+`check_overview_records.py` checks each live overview record that has Overview
+and pupitre files (not part of the build yet):
+
+| `overview_records` column | Content |
+|---|---|
+| `checks` | JSON list: one `rule` result per rule with `applies_to = 'overview_records'` (`magnetdb.py rule add --applies-to overview_records`), then the two `cross` results below; or a single `load` result when a file cannot be read |
+| `checked_at` | time of the check |
+| `sync_info` | its `pupitre_lags` key: per pupitre file, `lag_s` [s] (pupitre clock ahead when positive), `reference`, `residual_a` [A], `residual_rel`, `clock_ratio`, or `error` when no lag fits |
+
+The pupitre `Field` is compared with the Overview `Champ_magn`, in absolute
+value, above 1 T, once the pigbrother clock drift and the lag are removed. The
+worst pupitre file of the record decides:
+
+| Check | Value | Tolerance | Tag (`record_table = 'overview_records'`, `record_key` = `filename`) |
+|---|---|---|---|
+| `Field_scale` | `\|median(Overview / pupitre) − 1\|` | 0.5 % | `check:field_scale_mismatch`: different field factors in the two systems |
+| `Field_time` | p95 of the relative difference | 1 % | `check:field_time_mismatch`: timing, or wrong file attached; also fails with a scale mismatch |
+
+Method and results:
+[PLAN_overview_record_checks.md](../../plans/PLAN_overview_record_checks.md).
 
 ---
 

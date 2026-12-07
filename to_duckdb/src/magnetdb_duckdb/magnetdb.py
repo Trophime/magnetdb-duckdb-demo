@@ -1366,6 +1366,7 @@ def cmd_rule_add(args) -> None:
         add_rule(
             con, args.name, args.expr, args.stat, args.tol, **_rule_scope_kwargs(args),
             unit=args.unit, tag=args.tag, description=args.description,
+            applies_to=args.applies_to,
         )
     print(f"  + rule  {args.name}")
 
@@ -1375,7 +1376,7 @@ def cmd_rule_remove(args) -> None:
 
     with duckdb.connect(str(_existing_db(args))) as con:
         ensure_schema(con)
-        remove_rule(con, args.name, **_rule_scope_kwargs(args))
+        remove_rule(con, args.name, **_rule_scope_kwargs(args), applies_to=args.applies_to)
     print(f"  - rule  {args.name}")
 
 
@@ -1394,7 +1395,8 @@ def cmd_rule_show(args) -> None:
             scope += f"@{rule['housing_version']}" if rule["housing_version"] else " (all versions)"
         unit = f" {rule['unit']}" if rule["unit"] else ""
         tag = f"  -> {rule['tag']}" if rule["tag"] else ""
-        print(f"  {scope:<44} {rule['name']:<20} {rule['stat']}({rule['expr']}) <= {rule['tol']}{unit}{tag}")
+        target = "" if rule["applies_to"] == "experiments" else f"  [{rule['applies_to']}]"
+        print(f"  {scope:<44} {rule['name']:<20} {rule['stat']}({rule['expr']}) <= {rule['tol']}{unit}{tag}{target}")
 
 
 # ---------------------------------------------------------------------------
@@ -2684,15 +2686,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     # ── rule ─────────────────────────────────────────────────────────────────
     rule_p = entity.add_parser(
-        "rule", help="Check rules on pupitre files: global, per housing, assembly or magnet.")
+        "rule", help="Check rules on pupitre files or overview records: global, per housing, "
+                     "assembly or magnet.")
     rule_sub = rule_p.add_subparsers(dest="action", required=True,
                                      metavar="{add,remove,show}")
     for action, help_text in (
         ("add", "Insert or replace a rule. EXPR uses the file's columns after rename and "
                 "add: raw (Idcct1, Icoil2), added (IH, IB, UH, UB) and renamed (FlowH, "
                 "TinH, ...) names; the original name of a renamed column (Flow1) no "
-                "longer exists. The check passes when STAT(EXPR) <= TOL."),
-        ("remove", "Delete the rule with this name and scope."),
+                "longer exists. With --applies-to overview_records, EXPR uses the "
+                "Overview channels: pupitre name when they have one (Idcct1, Field), else "
+                "their own (Tension_A1). The check passes when STAT(EXPR) <= TOL."),
+        ("remove", "Delete the rule with this name, scope and checked records."),
     ):
         rule_x = rule_sub.add_parser(action, help=help_text, description=help_text)
         rule_x.add_argument("name", help="Rule name (letters, digits, _)")
@@ -2714,6 +2719,10 @@ def build_parser() -> argparse.ArgumentParser:
         rule_x.add_argument("--magnet", default=None, help="Magnet rule (with --assembly)")
         rule_x.add_argument("--version", default=None,
                             help="Restrict to this housing version (default: all versions)")
+        rule_x.add_argument("--applies-to", default="experiments",
+                            choices=["experiments", "overview_records"],
+                            help="Checked records: pupitre files of the experiments (default), or "
+                                 "Overview files of the overview records")
         _db_arg(rule_x)
     rule_show = rule_sub.add_parser("show", help="List the rules.")
     show_sel = rule_show.add_mutually_exclusive_group()

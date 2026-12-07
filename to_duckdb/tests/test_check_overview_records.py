@@ -5,7 +5,7 @@ import json
 import duckdb
 import pytest
 
-import check_overview_records
+from magnetdb_duckdb import check_overview_records
 from magnetdb_duckdb.etl_spec import FIELD_SCALE_TAG, add_rule
 from tests.test_file_context import build_db
 
@@ -61,7 +61,7 @@ def fake_check(monkeypatch):
             {"kind": "cross", "name": "Field_scale", "value": 0.02, "tol": 0.005, "ok": False},
             {"kind": "cross", "name": "Field_time", "value": 0.01, "tol": 0.05, "ok": True},
         ]
-        lags = {name: {"lag_s": 33.0, "method": "resample_1s", "reference": "Idcct1/Courant_A1"}
+        lags = {name: {"lag_s": 33.0, "method": "least_squares", "reference": "Idcct1/Courant_A1"}
                 for name in PUPITRE}
         return checks, lags
 

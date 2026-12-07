@@ -12,7 +12,9 @@ DuckDB (PLAN_pupitre_etl_spec.md, step 5).
   version (decision D1), override it (PLAN_pupitre_checks_file.md, rev. 2).
 - Check rules come from ``check_rules`` (global, housing, assembly and
   magnet levels), merged into the spec; failed checks attach ``tags`` to
-  the file in ``record_tags`` (PLAN_file_check_rules.md).
+  the file in ``record_tags`` (PLAN_file_check_rules.md). Rules with
+  ``applies_to = 'overview_records'`` are kept apart (:func:`overview_rules`,
+  PLAN_overview_record_checks.md).
 """
 
 import json
@@ -31,6 +33,11 @@ _IDCCT = re.compile(r"Idcct\d+")
 _TAG_NAME = re.compile(r"[a-z]+:[a-z0-9_]+")
 _TAG_COLOR = re.compile(r"#[0-9a-f]{6}")
 CHANNEL_TAG = "check:channel_not_empty"
+FIELD_SCALE_TAG = "check:field_scale_mismatch"
+FIELD_TIME_TAG = "check:field_time_mismatch"
+#: Tags of the built-in checks, seeded by ``ensure_schema``.
+SEEDED_TAGS = (CHANNEL_TAG, FIELD_SCALE_TAG, FIELD_TIME_TAG)
+_CROSS_CHECK_TAGS = {"Field_scale": FIELD_SCALE_TAG, "Field_time": FIELD_TIME_TAG}
 RESERVED_COLORS = {
     "#f8d7da": "geometry problems",
     "#fff3cd": "missing dates",
@@ -38,8 +45,10 @@ RESERVED_COLORS = {
     "#ffe5d0": "truncated files",
     "#f1aeb5": "unreadable files",
 }
-RULE_SOURCES = ["pupitre"]
 RULE_APPLIES_TO = "experiments"
+OVERVIEW_APPLIES_TO = "overview_records"
+#: Data sources of a rule, by the records it applies to.
+RULE_SOURCES = {RULE_APPLIES_TO: ["pupitre"], OVERVIEW_APPLIES_TO: ["overview"]}
 
 
 def _housing_of(con, assembly: str) -> str:
@@ -347,7 +356,8 @@ def export_pupitre_etl_spec(
 
 _SAME_RULE = (
     "name = ? AND housing IS NOT DISTINCT FROM ? AND assembly_name IS NOT DISTINCT FROM ? "
-    "AND magnet_name IS NOT DISTINCT FROM ? AND housing_version IS NOT DISTINCT FROM ?"
+    "AND magnet_name IS NOT DISTINCT FROM ? AND housing_version IS NOT DISTINCT FROM ? "
+    "AND applies_to = ?"
 )
 
 
@@ -481,16 +491,16 @@ def remove_tag(con, name: str) -> None:
     con : duckdb.DuckDBPyConnection
         Open DuckDB connection (read-write).
     name : str
-        Tag to delete; never :data:`CHANNEL_TAG`.
+        Tag to delete; never one of :data:`SEEDED_TAGS`.
 
     Raises
     ------
     ValueError
-        If the tag is unknown, is :data:`CHANNEL_TAG`, or is still used.
+        If the tag is unknown, is one of :data:`SEEDED_TAGS`, or is still used.
     """
     with _logged(con, "delete", "tags", name):
-        if name == CHANNEL_TAG:
-            raise ValueError(f"Tag {name!r} is used by the built-in channel check")
+        if name in SEEDED_TAGS:
+            raise ValueError(f"Tag {name!r} is used by a built-in check")
         if not _tag_exists(con, name):
             raise ValueError(f"Unknown tag {name!r}")
         rules = con.execute("SELECT count(*) FROM check_rules WHERE tag = ?", [name]).fetchone()[0]
@@ -520,14 +530,19 @@ def list_tags(con) -> list[dict]:
     return _rows(con.execute("SELECT name, color, severity, description FROM tags ORDER BY name"))
 
 
-def _rule_record(name, housing, assembly, magnet, version) -> str:
-    """``operation_log`` record name of a rule: ``<housing|assembly|*>[/magnet][@version]:<name>``."""
+def _rule_record(name, housing, assembly, magnet, version, applies_to) -> str:
+    """``operation_log`` record name of a rule.
+
+    ``<housing|assembly|*>[/magnet][@version]:<name>``, then ``[overview_records]``
+    for an overview rule.
+    """
     where = housing or assembly or "*"
     if magnet:
         where += f"/{magnet}"
     if version:
         where += f"@{version}"
-    return f"{where}:{name}"
+    target = "" if applies_to == RULE_APPLIES_TO else f"[{applies_to}]"
+    return f"{where}:{name}{target}"
 
 
 def add_rule(
@@ -559,6 +574,8 @@ def add_rule(
     expr : str
         Expression on the file's columns after rename and add, e.g.
         ``"IH - Icoil2"`` (see :func:`~python_magnetrun.runetl.check_rule`).
+        For an overview rule: Overview channels under their pupitre alias
+        (``Idcct1``, ``Field``), else their bare name (``Tension_A1``).
     stat : str
         ``max_abs``, ``p99_abs`` or ``mean_abs`` of the expression's values.
     tol : float
@@ -578,11 +595,14 @@ def add_rule(
         Unit of the expression and *tol*, e.g. ``"A"``.
     tag : str, optional
         Existing tag attached to the file when the rule fails; without it
-        the result is only stored in ``etl_checks``.
+        the result is only stored in ``etl_checks`` (``checks`` for an
+        overview record).
     sources : list[str], optional
-        Data sources; only ``["pupitre"]`` (the default) for now.
+        Data sources; only the default of *applies_to* (:data:`RULE_SOURCES`).
     applies_to : str, optional
-        Checked records; only ``"experiments"`` for now.
+        Checked records: ``"experiments"`` (default) or ``"overview_records"``.
+        It is part of the rule's identity: two rules of the same name and
+        scope can exist, one for each.
     description : str, optional
         Free text.
 
@@ -593,7 +613,7 @@ def add_rule(
         version or tag, or a rule name already used by another magnet of the
         assembly.
     """
-    record = _rule_record(name, housing, assembly, magnet, version)
+    record = _rule_record(name, housing, assembly, magnet, version, applies_to)
     with _logged(con, "upsert", "check_rules", record):
         if magnet is not None and assembly is None:
             raise ValueError("A magnet rule needs its assembly")
@@ -604,12 +624,13 @@ def add_rule(
                 "A global rule applies to every housing: it cannot be restricted to a "
                 "housing version"
             )
-        sources = list(sources or RULE_SOURCES)
-        if sources != RULE_SOURCES:
-            raise ValueError(f"Rule sources {sources}: only {RULE_SOURCES} is supported for now")
-        if applies_to != RULE_APPLIES_TO:
+        if applies_to not in RULE_SOURCES:
+            raise ValueError(f"Rule applies_to {applies_to!r}: expected one of {list(RULE_SOURCES)}")
+        sources = list(sources or RULE_SOURCES[applies_to])
+        if sources != RULE_SOURCES[applies_to]:
             raise ValueError(
-                f"Rule applies_to {applies_to!r}: only {RULE_APPLIES_TO!r} is supported for now"
+                f"Rule sources {sources}: only {RULE_SOURCES[applies_to]} is supported for "
+                f"{applies_to}"
             )
         rule = {"name": name, "expr": expr, "stat": stat, "tol": tol}
         rule.update({k: v for k, v in (("unit", unit), ("tag", tag)) if v is not None})
@@ -642,15 +663,18 @@ def add_rule(
         if magnet is not None:
             other = con.execute(
                 "SELECT magnet_name FROM check_rules WHERE assembly_name = ? AND name = ? "
-                "AND magnet_name IS NOT NULL AND magnet_name <> ?",
-                [assembly, name, magnet],
+                "AND magnet_name IS NOT NULL AND magnet_name <> ? AND applies_to = ?",
+                [assembly, name, magnet, applies_to],
             ).fetchone()
             if other:
                 raise ValueError(
                     f"Rule {name!r} already exists for magnet {other[0]!r} of {assembly!r}; "
                     "two magnets of one assembly cannot share a rule name"
                 )
-        con.execute(f"DELETE FROM check_rules WHERE {_SAME_RULE}", [name, housing, assembly, magnet, version])
+        con.execute(
+            f"DELETE FROM check_rules WHERE {_SAME_RULE}",
+            [name, housing, assembly, magnet, version, applies_to],
+        )
         con.execute(
             """
             INSERT INTO check_rules (name, housing, assembly_name, magnet_name, housing_version,
@@ -670,8 +694,9 @@ def remove_rule(
     assembly: str | None = None,
     magnet: str | None = None,
     version: str | None = None,
+    applies_to: str = RULE_APPLIES_TO,
 ) -> None:
-    """Delete one check rule, identified by its name and exact scope.
+    """Delete one check rule, identified by its name, exact scope and checked records.
 
     Parameters
     ----------
@@ -681,15 +706,17 @@ def remove_rule(
         Rule name.
     housing, assembly, magnet, version : str, optional
         Scope, as given to :func:`add_rule`.
+    applies_to : str, optional
+        Checked records, as given to :func:`add_rule`.
 
     Raises
     ------
     ValueError
         If no rule has that name and scope.
     """
-    record = _rule_record(name, housing, assembly, magnet, version)
+    record = _rule_record(name, housing, assembly, magnet, version, applies_to)
     with _logged(con, "delete", "check_rules", record):
-        params = [name, housing, assembly, magnet, version]
+        params = [name, housing, assembly, magnet, version, applies_to]
         if not con.execute(f"SELECT 1 FROM check_rules WHERE {_SAME_RULE}", params).fetchone():
             raise ValueError(f"There is no rule {record!r}")
         con.execute(f"DELETE FROM check_rules WHERE {_SAME_RULE}", params)
@@ -714,7 +741,7 @@ def list_rules(con, housing: str | None = None, assembly: str | None = None) -> 
     list[dict]
         One dict per ``check_rules`` row (without ``id``), plus
         ``rule_housing`` (``None`` for a global rule); sorted by housing
-        (global first), assembly, magnet, name, version.
+        (global first), assembly, magnet, name, checked records, version.
     """
     if not _has_table(con, "check_rules"):
         return []
@@ -730,13 +757,15 @@ def list_rules(con, housing: str | None = None, assembly: str | None = None) -> 
                OR r.housing = (SELECT housing FROM assemblies WHERE name = ?)
                OR (r.housing IS NULL AND r.assembly_name IS NULL))
         ORDER BY rule_housing NULLS FIRST, r.assembly_name NULLS FIRST, r.magnet_name NULLS FIRST,
-                 r.name, r.housing_version NULLS FIRST
+                 r.name, r.applies_to, r.housing_version NULLS FIRST
         """,
         [housing, housing, assembly, assembly, assembly],
     ))
 
 
-def _merged_rules(con, housing: str, assembly: str, version: str) -> list[dict]:
+def _merged_rules(
+    con, housing: str, assembly: str, version: str, applies_to: str = RULE_APPLIES_TO
+) -> list[dict]:
     """Global rules and those of *housing*, *assembly* and its magnets at *version*.
 
     Precedence: magnet > assembly > housing > global; at one level, version-specific > all.
@@ -750,7 +779,7 @@ def _merged_rules(con, housing: str, assembly: str, version: str) -> list[dict]:
         WHERE applies_to = ? AND (housing_version IS NULL OR housing_version = ?)
           AND (housing = ? OR assembly_name = ? OR (housing IS NULL AND assembly_name IS NULL))
         """,
-        [RULE_APPLIES_TO, version, housing, assembly],
+        [applies_to, version, housing, assembly],
     ).fetchall()
     ranked = []
     for name, expr, stat, tol, unit, tag, rule_housing, rule_assembly, magnet, rule_version in rows:
@@ -771,24 +800,50 @@ def _merged_rules(con, housing: str, assembly: str, version: str) -> list[dict]:
     return [merged[name] for name in sorted(merged)]
 
 
+def overview_rules(con, housing: str, assembly: str, at: datetime) -> list[dict]:
+    """Return the rules that apply to an overview record, merged like the pupitre ones.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    housing, assembly : str
+        Housing and assembly of the record.
+    at : datetime
+        Timezone-aware start of the record, selecting the housing version.
+
+    Returns
+    -------
+    list[dict]
+        Rules for :func:`python_magnetrun.analysis.record_checks.overview_rule_checks`,
+        by name: ``name``, ``expr``, ``stat``, ``tol``, ``scope`` and, when
+        set, ``unit`` and ``tag``.
+    """
+    cfg = HousingConfig.from_dict(_housing_config_dict(con, housing)).at(at)
+    return _merged_rules(con, housing, assembly, cfg.version, OVERVIEW_APPLIES_TO)
+
+
 def replace_record_tags(con, record_table: str, record_key: str, checks: list[dict]) -> None:
     """Replace the tags of one record by those of its failed checks.
 
     A failed rule with a ``tag`` gives one row (``rule`` = rule name,
     ``value``, ``tolerance`` = ``tol``); a failed channel check gives one
     :data:`CHANNEL_TAG` row (``rule`` = ``ch<n>``, ``value`` = its largest
-    non-zero field, ``tolerance`` = 0). Other results attach no tag.
+    non-zero field, ``tolerance`` = 0); a failed field cross-check gives one
+    :data:`FIELD_SCALE_TAG` or :data:`FIELD_TIME_TAG` row (``rule`` = check
+    name). Other results attach no tag.
 
     Parameters
     ----------
     con : duckdb.DuckDBPyConnection
         Open DuckDB connection (read-write).
     record_table : str
-        ``"experiments"``.
+        ``"experiments"`` or ``"overview_records"``.
     record_key : str
-        Record key as text (``experiments.id``).
+        Record key as text (``experiments.id``, ``overview_records.filename``).
     checks : list[dict]
-        Results of :func:`~python_magnetrun.runetl.prepare_pupitre`.
+        Results of :func:`~python_magnetrun.runetl.prepare_pupitre`, or of
+        :func:`~python_magnetrun.analysis.record_checks.check_overview_record`.
     """
     con.execute(
         "DELETE FROM record_tags WHERE record_table = ? AND record_key = ?", [record_table, record_key]
@@ -800,6 +855,8 @@ def replace_record_tags(con, record_table: str, record_key: str, checks: list[di
             row = (check["tag"], check["name"], check["value"], check["tol"])
         elif check["kind"] == "channel":
             row = (CHANNEL_TAG, f"ch{check['channel']}", max(check["fields"].values()), 0.0)
+        elif check["kind"] == "cross":
+            row = (_CROSS_CHECK_TAGS[check["name"]], check["name"], check["value"], check["tol"])
         else:
             continue
         con.execute(
@@ -819,7 +876,8 @@ CHECKS_FORMAT_VERSION = 1
 _CHECKS_KEYS = {
     "tags": ({"name", "color"}, {"severity", "description"}),
     "rules": ({"name", "expr", "stat", "tol"},
-              {"housing", "assembly", "magnet", "version", "unit", "tag", "description"}),
+              {"housing", "assembly", "magnet", "version", "unit", "tag", "applies_to",
+               "description"}),
     "wirings": ({"assembly", "magnet", "housing_version", "wiring"}, set()),
 }
 # list_rules column -> file key
@@ -847,14 +905,16 @@ def dump_pupitre_checks(con) -> dict:
     -------
     dict
         ``{"kind": "pupitre-checks", "version": 1, "tags", "rules", "wirings"}``,
-        JSON-ready and sorted, without ``None`` values. The seeded
-        :data:`CHANNEL_TAG` is left out. Tables missing from an older
+        JSON-ready and sorted, without ``None`` values. The
+        :data:`SEEDED_TAGS` are left out, and ``applies_to`` is given only
+        for overview rules. Tables missing from an older
         database give empty lists. :func:`import_pupitre_checks` on an empty
         database gives the same tables back.
     """
-    tags = [_without_none(t) for t in list_tags(con) if t["name"] != CHANNEL_TAG]
+    tags = [_without_none(t) for t in list_tags(con) if t["name"] not in SEEDED_TAGS]
     rules = [
         _without_none({key: rule[column] for column, key in _RULE_FILE_KEYS.items()})
+        | ({} if rule["applies_to"] == RULE_APPLIES_TO else {"applies_to": rule["applies_to"]})
         for rule in list_rules(con)
     ]
     wirings = []
@@ -949,6 +1009,7 @@ def import_pupitre_checks(
                 housing=rule.get("housing"), assembly=rule.get("assembly"),
                 magnet=rule.get("magnet"), version=rule.get("version"), unit=rule.get("unit"),
                 tag=rule.get("tag"), description=rule.get("description"),
+                applies_to=rule.get("applies_to", RULE_APPLIES_TO),
             )
         for w in checks.get("wirings", []):
             # checked here: a foreign-key failure would abort the transaction
