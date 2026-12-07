@@ -27,6 +27,8 @@ Each `op_assembly_bin_stats` / `op_part_bin_stats` row stores five aggregation p
 
 These are **additive**: summing over any subset of files gives the cumulative result without re-reading raw data.
 
+The statistics of a file are stored in one transaction: completely, or not at all if an error occurs.
+
 ---
 
 ## Ingesting statistics — `compute_op_stats.py`
@@ -62,7 +64,7 @@ python compute_op_stats.py --db magnetdb.duckdb --records-base /path/to/records 
 | `--bins` | 10-bin set (0–45 T) | Field bins as `lo:hi,lo:hi,...` pairs in Tesla |
 | `--channels` | `Field,Pmagnet,Ptot,tsb,teb,debitbrut` | Assembly-level channels for `op_assembly_bin_stats` |
 | `--flow-to-m3s` | `1/3600` | Unit conversion for `debitbrut` → m³/s (default assumes m³/h) |
-| `--reprocess` | off | Overwrite already-processed files |
+| `--reprocess` | off | Compute already-processed files again; all their previous rows are replaced, also with other `--bins` |
 | `--quiet` | off | Suppress per-file progress output |
 
 ---
@@ -98,7 +100,7 @@ python compute_exp_stats.py --db magnetdb.duckdb --assembly M10_A250429_00 --rep
 | `--bins` | 10-bin set (0–45 T) | Field bins as `lo:hi,lo:hi,...` pairs in Tesla |
 | `--channels` | `Field,Pmagnet,Ptot,tsb,teb,debitbrut` | Assembly-level channels for `exp_assembly_bin_stats` |
 | `--flow-to-m3s` | `1/3600` | Unit conversion for `debitbrut` → m³/s (default assumes m³/h) |
-| `--reprocess` | off | Overwrite already-processed experiments |
+| `--reprocess` | off | Compute already-processed experiments again; all their previous rows are replaced, also with other `--bins` |
 | `--quiet` | off | Suppress per-file progress output |
 
 ### Computed quantities (both pipelines)

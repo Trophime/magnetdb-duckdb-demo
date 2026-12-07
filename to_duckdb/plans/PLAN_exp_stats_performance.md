@@ -1,6 +1,7 @@
 # Plan: faster statistics scripts (`file_stats.py`)
 
-**Status (2026-12-07): rewritten after new measurements, awaiting approval.**
+**Status (2026-12-07): done, see [Results](#results-2026-12-07). Left: the time of a
+full build on calcul22.**
 First draft 2026-10-09, for `compute_exp_stats.py` only; since ROADMAP A28 the
 code is in `file_stats.py` and serves both scripts.
 
@@ -93,6 +94,25 @@ Not changed: the two scripts, their options, the tables, the build script.
 6. Docs, ROADMAP, results here.
 
 One commit, no push.
+
+## Results (2026-12-07)
+
+- **Same rows.** 864 experiments and 869 operational files of the five assemblies
+  computed again with the old and the new code, from empty tables: no difference
+  in any of the 8 tables, not even in the last digit. Same progress messages, and
+  the same 3 unreadable files.
+- **Time**, both scripts side by side, database in memory: 102 s instead of 465 s.
+  One script alone, database on a disk (calcul24):
+
+  | Assembly | Old code | New code |
+  |---|---|---|
+  | `M10_A190220_00` (30 files) | 0.73 s/file (1.15 in an earlier run) | 0.19–0.21 s/file |
+  | `M9_A250121_00` (125 files) | 0.99 s/file | 0.14 s/file |
+
+- **Tests**: 11 added (981 passed, 4 skipped). Besides those of step 2, an error
+  in the middle of the writes cancels that file only.
+- Rows are passed to DuckDB as an Arrow table: a DataFrame would turn the minimum
+  and maximum of an empty channel from NaN into NULL.
 
 ## Assumptions
 

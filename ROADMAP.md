@@ -32,7 +32,7 @@ Effort (relative, no calendar): S · M · L · XL · ? (not sizeable yet).
 
 | Track | Scope | Open items | Next step |
 |---|---|---|---|
-| [A](#a--data-pipeline-to_duckdb) | `to_duckdb` schema, CLI, compute pipelines | 27 | finish-and-deploy done (rebuild A21, checks A22, deployed 2026-11-23); `setup_simulation.py` done (A33); `export_inductance_matrix.py` done (A34); decide the M8 `TotalField` stats (A35) and A27 tolerances before or during testing; A32 and A26 now unblocked; code health: A31 first; A28 and A29 done, A1 next |
+| [A](#a--data-pipeline-to_duckdb) | `to_duckdb` schema, CLI, compute pipelines | 27 | finish-and-deploy done (rebuild A21, checks A22, deployed 2026-11-23); `setup_simulation.py` done (A33); `export_inductance_matrix.py` done (A34); decide the M8 `TotalField` stats (A35) and A27 tolerances before or during testing; A32 and A26 now unblocked; code health: A31 first; A1, A28 and A29 done |
 | [B](#b--digital-twin--etl) | installations, run config, characteristics, Pupitre ETL, signatures, sessions | 18 steps | overview-record checks: step 4 done 2026-12-07, review the full run, then the dashboard (steps 5–8); approve the polarity plan; approve the flow-params phases; approve the D1 = a code and step R; field factors via magnettools after E1 |
 | [C](#c--dashboards-appsdashboardsmagnetdb) | Dash app | 13 | approve the live M8 viewer (C14), then the cryogenic group (C15); tester issues from F7; shared viewer code (C11) before C9 and C10 |
 | [D](#d--python_magnetrun) | data-access library | 20 | commit or drop the `cli.py` fix (D18); bump the pin to `d882a6d` (D19); approve D17; D2 parquet ready to execute |
@@ -128,7 +128,7 @@ rename Track A) is recorded in [to_duckdb/plans/ROADMAP.md](to_duckdb/plans/ROAD
 
 | ID | Item | Plan | Status | Effort | Depends on / blocker |
 |---|---|---|---|---|---|
-| A1 | `compute_exp_stats.py` ~3× faster, atomic per-file writes | [PLAN_exp_stats_performance.md](to_duckdb/plans/PLAN_exp_stats_performance.md) | 📝 since 2026-10-09 | M | A28 done: the code to change is now in `file_stats.py` and serves both scripts; the build reads each pupitre file twice, once per script, for the same results; full reprocess ≈ 1.6 h today |
+| A1 | Statistics scripts 4–7× faster on calcul24 with the same rows; the statistics of a file stored in one transaction. The two steps took 26 h in the build of 2026-11-16 (calcul22), 94 % of it writing rows one by one | [PLAN_exp_stats_performance.md](to_duckdb/plans/PLAN_exp_stats_performance.md) | ✅ 2026-12-07 | M | expected 1–2 h in a full build: measure at the next one on calcul22, with the other steps that write row by row (`populate operationaldata`) |
 | A2 | Hoop-stress columns named by part; Parquet sub-dir per assembly | [PLAN_hoop_stress_part_names.md](to_duckdb/plans/PLAN_hoop_stress_part_names.md) | 📝 2026-10-15 | S–M | best after **E1** (M8 assemblies fail `load_magnettools` until then) |
 | A3 | `incidents` entity linked to assembly/magnet/part + `status_history` | [PLAN_incident_tracking.md](to_duckdb/plans/PLAN_incident_tracking.md) | 📝 since 2026-08-28 | M | — (M1 note item 31) |
 | A4 | `part delete` command | [PLAN_part_delete.md](to_duckdb/plans/PLAN_part_delete.md) | 📝 since 2026-08-28 | S | — (split from A3, independent) |
@@ -521,7 +521,7 @@ graph LR
     E3[E3 cooling TODOs]
   end
   subgraph A[A · to_duckdb]
-    A1[A1 exp-stats perf]
+    A1[A1 exp-stats perf ✅]
     A2[A2 part-named hoop columns]
     A5[A5 jc table]
     A7[A7 populate all] --> A8[A8 scheduler]
@@ -642,7 +642,7 @@ marks the ones that unblock other work.
 4. B step R ([PLAN_session_records.md](plans/PLAN_session_records.md#follow-up-step-r-pigbrother-runlog-path-proposed-2026-10-23))
 5. B step 1, D1 = a code ([PLAN_pupitre_etl_spec.md](plans/PLAN_pupitre_etl_spec.md) step 9 and "D1 revision" files; text aligned with the wiring and rules naming 2026-11-07)
 6. A2 [PLAN_hoop_stress_part_names.md](to_duckdb/plans/PLAN_hoop_stress_part_names.md) (after E1; before the full hoop-stress run of A22 avoids running it twice)
-7. A1 [PLAN_exp_stats_performance.md](to_duckdb/plans/PLAN_exp_stats_performance.md) — makes the next full rebuild faster (A28 done)
+7. ~~A1~~ [PLAN_exp_stats_performance.md](to_duckdb/plans/PLAN_exp_stats_performance.md) — done 2026-12-07
 8. C9 [PLAN_csv_download.md](apps/dashboards/magnetdb/plans/PLAN_csv_download.md), C10 [PLAN_hybrid_viewer.md](apps/dashboards/magnetdb/plans/PLAN_hybrid_viewer.md) (after F7, best after C11)
 9. A19 [PLAN_magnet_incidents_plot.md](to_duckdb/plans/PLAN_magnet_incidents_plot.md), A20 [PLAN_archive_magnet_hybrid_runlog.md](to_duckdb/plans/PLAN_archive_magnet_hybrid_runlog.md)
 10. A3 [PLAN_incident_tracking.md](to_duckdb/plans/PLAN_incident_tracking.md) and A4 [PLAN_part_delete.md](to_duckdb/plans/PLAN_part_delete.md)
@@ -820,7 +820,7 @@ Then, as before:
 5. **Architecture decision:** F5 option F, before writing the F8 plan and
    before C12 (dashboard database access).
 6. **Cheap drafted work:** A19, A4, A3, A5 (A5 before E2), A6; new entities in
-   new modules of `crud/` and `commands/` (A29, done). A1 after A28 (done).
+   new modules of `crud/` and `commands/` (A29, done).
 7. **Track B in parallel:** the D1 = a code; step R, S1 execution choices;
    2b and 2c as access allows (file-check rules done, kept across rebuilds by A25).
    A26 (hybrid files in `operationaldata`), then C10 (after C11).

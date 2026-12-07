@@ -1,12 +1,13 @@
 """Exit code of compute_op_stats.py / compute_exp_stats.py when record files are missing or unreadable."""
 
 import errno
+import math
 
 import duckdb
 import pandas as pd
 import pytest
 
-from magnetdb_duckdb import compute_exp_stats, compute_op_stats, record_io
+from magnetdb_duckdb import compute_exp_stats, compute_op_stats, file_stats, record_io
 from magnetdb_duckdb.commands.loading import _add_assembly as add_assembly
 from magnetdb_duckdb.commands.loading import _add_magnet as add_magnet
 from tests.conftest import ASSEMBLY_JSON, MAGNET_JSON
@@ -17,20 +18,20 @@ LOAD_FILE = "magnetdb_duckdb.file_stats.load_file"
 ASSEMBLY = ASSEMBLY_JSON["name"]
 HOUSING = ASSEMBLY_JSON["housing"]
 
-# module, extra CLI arguments, ingest_assembly(db, records) call
+# module, extra CLI arguments, ingest_assembly(db, records, **options) call
 SCRIPTS = {
     "op": (
         compute_op_stats,
         ["--type", "Pupitre"],
-        lambda db, records: compute_op_stats.ingest_assembly(
-            ASSEMBLY, str(db), records_dir=str(records), od_type="Pupitre", verbose=False
+        lambda db, records, **options: compute_op_stats.ingest_assembly(
+            ASSEMBLY, str(db), records_dir=str(records), od_type="Pupitre", verbose=False, **options
         ),
     ),
     "exp": (
         compute_exp_stats,
         [],
-        lambda db, records: compute_exp_stats.ingest_assembly(
-            ASSEMBLY, str(db), records_base=str(records), verbose=False
+        lambda db, records, **options: compute_exp_stats.ingest_assembly(
+            ASSEMBLY, str(db), records_base=str(records), verbose=False, **options
         ),
     ),
 }
@@ -176,6 +177,117 @@ def test_stored_statistics(tmp_path, monkeypatch, script):
     ]
     assert processed == [(5, 1.0)]
     assert (status == "STATS DONE") == (prefix == "exp")
+
+
+def _stats_rows(db, script):
+    """Every statistics row of the script's tables, without ``processed_at``."""
+    prefix = "op" if script[0] is compute_op_stats else "exp"
+    with duckdb.connect(str(db), read_only=True) as con:
+        return {
+            table: con.execute(f"SELECT {columns} FROM {prefix}_{table} ORDER BY ALL").fetchall()
+            for table, columns in (
+                ("run_scalars", "*"),
+                ("assembly_bin_stats", "*"),
+                ("part_bin_stats", "*"),
+                ("stats_processed", "* EXCLUDE (processed_at)"),
+            )
+        }
+
+
+def _record(coils=range(1, 15), **columns):
+    """A readable record with a current in every coil."""
+    df = pd.DataFrame({"Field": [0.0, 1.0, 7.0], "dt": [0.0, 1.0, 1.0]})
+    return df.assign(**{f"Icoil{n}": [0.0, 100.0, 200.0] for n in coils}, **columns)
+
+
+def test_file_failing_halfway_stores_nothing(tmp_path, monkeypatch, script):
+    db = _db(tmp_path, ["a.txt"])
+    # Icoil1 cannot be converted: scalars and assembly statistics are fine, the part statistics fail
+    monkeypatch.setattr(LOAD_FILE, lambda _path: (_record(coils=[], Icoil1=["?", "?", "?"]), {}))
+
+    results = script[2](db, tmp_path)
+
+    assert (results["new"], len(results["errors"])) == (0, 1)
+    assert not any(_stats_rows(db, script).values())
+    with duckdb.connect(str(db), read_only=True) as con:
+        assert con.execute("SELECT status FROM experiments").fetchone()[0] != "STATS DONE"
+
+
+def test_error_while_writing_cancels_the_file_only(tmp_path, monkeypatch, script):
+    db = _db(tmp_path, ["a.txt", "b.txt"])
+    monkeypatch.setattr(LOAD_FILE, lambda _path: (_record(), {}))
+    mark_processed, calls = file_stats.mark_processed, []
+
+    def fail_once(*args):
+        calls.append(args)
+        if len(calls) == 1:
+            raise duckdb.Error("disk full")
+        mark_processed(*args)
+
+    monkeypatch.setattr(file_stats, "mark_processed", fail_once)
+    results = script[2](db, tmp_path)
+
+    assert (results["new"], results["errors"][0][1]) == (1, "disk full")
+    for table, rows in _stats_rows(db, script).items():
+        assert len({row[0] for row in rows}) == 1, table  # the second file only
+
+
+def test_failed_reprocess_keeps_the_previous_statistics(tmp_path, monkeypatch, script):
+    db = _db(tmp_path, ["a.txt"])
+    monkeypatch.setattr(LOAD_FILE, lambda _path: (_record(), {}))
+    script[2](db, tmp_path)
+    before = _stats_rows(db, script)
+
+    bad = _record(coils=[], Icoil1=["?", "?", "?"]).assign(Field=[0.0, 2.0, 9.0])
+    monkeypatch.setattr(LOAD_FILE, lambda _path: (bad, {}))
+    results = script[2](db, tmp_path, reprocess=True)
+
+    assert len(results["errors"]) == 1
+    assert _stats_rows(db, script) == before
+
+
+def test_reprocess_with_other_bins_leaves_no_old_row(tmp_path, monkeypatch, script):
+    db = _db(tmp_path, ["a.txt"])
+    monkeypatch.setattr(LOAD_FILE, lambda _path: (_record(), {}))
+    script[2](db, tmp_path)
+    script[2](db, tmp_path, reprocess=True, bins=[(0.0, 2.0), (2.0, 10.0)])
+
+    rows = _stats_rows(db, script)
+    assert {r[1] for r in rows["assembly_bin_stats"]} == {0.0, 2.0}
+    assert {r[2] for r in rows["part_bin_stats"]} == {0.0, 2.0}
+
+
+def test_reprocess_of_an_experiment_with_hoop_stress(tmp_path, monkeypatch):
+    """Hoop-stress rows refer to the experiment whose statistics and status are replaced."""
+    script = SCRIPTS["exp"]
+    db = _db(tmp_path, ["a.txt"])
+    with duckdb.connect(str(db)) as con:
+        con.execute(
+            "INSERT INTO hoop_stress_processed (experiment_id, bin_config, magnet_type) VALUES (1, '', 'insert')"
+        )
+    monkeypatch.setattr(LOAD_FILE, lambda _path: (_record(), {}))
+    script[2](db, tmp_path)
+    before = _stats_rows(db, script)
+
+    assert script[2](db, tmp_path, reprocess=True)["errors"] == []
+    assert _stats_rows(db, script) == before
+
+
+def test_missing_values_in_a_channel(tmp_path, monkeypatch, script):
+    """A missing value counts as a sample; sums and extremes ignore it."""
+    nan = float("nan")
+    db = _db(tmp_path, ["a.txt"])
+    df = pd.DataFrame(
+        {"Field": [7.0, 7.0, 7.0], "dt": [1.0, 2.0, 4.0], "tsb": [nan, 10.0, 20.0], "teb": [nan] * 3}
+    )
+    monkeypatch.setattr(LOAD_FILE, lambda _path: (df, {}))
+    script[2](db, tmp_path)
+
+    rows = {r[3]: r[4:] for r in _stats_rows(db, script)["assembly_bin_stats"]}
+    assert rows["tsb"] == (3, 7.0, 100.0, 1800.0, 10.0, 20.0)
+    n, sum_dt, sum_x, sum_x2, low, high = rows["teb"]
+    assert (n, sum_dt, sum_x, sum_x2) == (3, 7.0, 0.0, 0.0)
+    assert math.isnan(low) and math.isnan(high)
 
 
 # --- I/O errors (rclone mount drops) -----------------------------------------

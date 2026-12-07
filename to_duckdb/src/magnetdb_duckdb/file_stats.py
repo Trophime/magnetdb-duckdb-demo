@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
 
 from magnetdb_duckdb.config import DEFAULT_DB, MW_TO_W, SCALAR_CHANNEL_UNITS
 from magnetdb_duckdb.populate import _RECORDS_BASE
@@ -159,17 +160,39 @@ def _assign_bins(field: pd.Series, bins: list[tuple]) -> pd.Series:
     return out
 
 
-def _bin_agg(x: pd.Series, dt: pd.Series) -> dict:
-    """Aggregate one channel over the rows of one bin."""
-    x = x.astype(float)
-    dt = dt.astype(float)
+def find_bin_rows(df: pd.DataFrame, bins: list[tuple]) -> list[tuple[float, float, np.ndarray]]:
+    """Rows of a record in each field bin.
+
+    Rows whose field is in no bin, a negative one included, are left out.
+
+    Parameters
+    ----------
+    df : :class:`~pandas.DataFrame`
+        Record with ``Field`` [T].
+    bins : list of tuple
+        Field bins ``(low, high)`` [T].
+
+    Returns
+    -------
+    list of tuple
+        ``(low, high, rows)`` for each bin that has rows; ``rows`` is a
+        :class:`~numpy.ndarray` of positions in *df*.
+    """
+    bin_low = _assign_bins(df[FIELD_COL].astype(float), bins).to_numpy()
+    found = ((low, high, np.flatnonzero(bin_low == low)) for low, high in bins)
+    return [(low, high, rows) for low, high, rows in found if rows.size]
+
+
+def _bin_agg(x: np.ndarray, dt: np.ndarray) -> dict:
+    """Aggregate one channel over the rows of one bin (at least one); missing values are ignored."""
     return {
         "n_samples": len(x),
-        "sum_dt": float(dt.sum()),
-        "sum_x_dt": float((x * dt).sum()),
-        "sum_x2_dt": float((x**2 * dt).sum()),
-        "min_x": float(x.min()),
-        "max_x": float(x.max()),
+        "sum_dt": float(np.nansum(dt)),
+        "sum_x_dt": float(np.nansum(x * dt)),
+        "sum_x2_dt": float(np.nansum(x**2 * dt)),
+        # NaN when there is no value at all
+        "min_x": float(np.fmin.reduce(x)),
+        "max_x": float(np.fmax.reduce(x)),
     }
 
 
@@ -258,46 +281,42 @@ def compute_common_scalars(
 
 
 def compute_assembly_bin_stats(
-    df: pd.DataFrame, bins: list[tuple], channels: list[str]
+    df: pd.DataFrame, bin_rows: list[tuple[float, float, np.ndarray]], channels: list[str]
 ) -> list[dict]:
     """Statistics of each channel per field bin.
-
-    Samples whose field is in no bin, a negative one included, are left out.
 
     Parameters
     ----------
     df : :class:`~pandas.DataFrame`
-        Record with ``Field`` [T] and ``dt`` [s].
-    bins : list of tuple
-        Field bins ``(low, high)`` [T].
+        Record with ``dt`` [s].
+    bin_rows : list of tuple
+        Rows of each bin, from :func:`find_bin_rows`.
     channels : list of str
         Columns to aggregate; those missing from *df* are skipped.
 
     Returns
     -------
     list of dict
-        Rows for :func:`insert_assembly_bin_stats`.
+        Rows of the ``*_assembly_bin_stats`` table, without the record id.
     """
-    field = df[FIELD_COL].astype(float)
-    bin_low = _assign_bins(field, bins)
-    rows = []
-    for low, high in bins:
-        mask = bin_low == low
-        sub = df[mask]
-        if sub.empty:
+    dt = df["dt"].to_numpy(dtype=float)
+    stats = []
+    for ch in channels:
+        if ch not in df.columns:
             continue
-        for ch in channels:
-            if ch not in sub.columns:
-                continue
-            agg = _bin_agg(sub[ch], sub["dt"])
-            rows.append(
-                {"field_bin_low": low, "field_bin_high": high, "channel": ch, **agg}
-            )
-    return rows
+        x = df[ch].astype(float).to_numpy()
+        stats += [
+            {"field_bin_low": low, "field_bin_high": high, "channel": ch, **_bin_agg(x[rows], dt[rows])}
+            for low, high, rows in bin_rows
+        ]
+    return stats
 
 
 def compute_part_bin_stats(
-    df: pd.DataFrame, bins: list[tuple], part_name: str, coil_index: int
+    df: pd.DataFrame,
+    bin_rows: list[tuple[float, float, np.ndarray]],
+    part_name: str,
+    coil_index: int,
 ) -> list[dict]:
     """Statistics of one coil per field bin.
 
@@ -308,9 +327,9 @@ def compute_part_bin_stats(
     Parameters
     ----------
     df : :class:`~pandas.DataFrame`
-        Record with ``Field`` [T], ``dt`` [s] and ``Icoil<n>`` [A].
-    bins : list of tuple
-        Field bins ``(low, high)`` [T].
+        Record with ``dt`` [s] and ``Icoil<n>`` [A].
+    bin_rows : list of tuple
+        Rows of each bin, from :func:`find_bin_rows`.
     part_name : str
         Part the coil belongs to.
     coil_index : int
@@ -319,60 +338,37 @@ def compute_part_bin_stats(
     Returns
     -------
     list of dict
-        Rows for :func:`insert_part_bin_stats`; empty without ``Icoil<n>``.
+        Rows of the ``*_part_bin_stats`` table, without the record id; empty
+        without ``Icoil<n>``.
     """
     i_col = f"Icoil{coil_index}"
     u_col = f"Ucoil{coil_index}"
     if i_col not in df.columns:
         return []
 
-    field = df[FIELD_COL].astype(float)
-    icoil = df[i_col].astype(float)
-    active = icoil.abs() > CURRENT_THRESHOLD
-    bin_low = _assign_bins(field, bins)
+    dt = df["dt"].to_numpy(dtype=float)
+    icoil = df[i_col].astype(float).to_numpy()
+    channels = {"Icoil": icoil, "hoop_stress_proxy": icoil**2}
+    if u_col in df.columns:
+        channels["Ucoil"] = df[u_col].astype(float).to_numpy()
+    active = np.abs(icoil) > CURRENT_THRESHOLD
 
-    rows = []
-    for low, high in bins:
-        mask = (bin_low == low) & active
-        sub = df[mask]
-        if sub.empty:
+    stats = []
+    for low, high, rows in bin_rows:
+        rows = rows[active[rows]]
+        if not rows.size:
             continue
-
-        i_sub = sub[i_col].astype(float)
-        dt_sub = sub["dt"]
-
-        rows.append(
+        stats += [
             {
                 "part_name": part_name,
                 "field_bin_low": low,
                 "field_bin_high": high,
-                "channel": "Icoil",
-                **_bin_agg(i_sub, dt_sub),
+                "channel": channel,
+                **_bin_agg(x[rows], dt[rows]),
             }
-        )
-
-        if u_col in sub.columns:
-            rows.append(
-                {
-                    "part_name": part_name,
-                    "field_bin_low": low,
-                    "field_bin_high": high,
-                    "channel": "Ucoil",
-                    **_bin_agg(sub[u_col].astype(float), dt_sub),
-                }
-            )
-
-        rows.append(
-            {
-                "part_name": part_name,
-                "field_bin_low": low,
-                "field_bin_high": high,
-                "channel": "hoop_stress_proxy",
-                **_bin_agg(i_sub**2, dt_sub),
-            }
-        )
-
-    return rows
+            for channel, x in channels.items()
+        ]
+    return stats
 
 
 # ---------------------------------------------------------------------------
@@ -465,112 +461,74 @@ def mark_processed(con, target: StatsTarget, record_id: int, df: pd.DataFrame, b
     )
 
 
-def insert_scalars(con, target: StatsTarget, record_id: int, scalars: dict[str, float]) -> None:
-    """Store the scalars of a record, replacing existing values.
+def _insert_rows(con, table: str, rows: list[dict]) -> None:
+    """Insert *rows* in one statement; the keys are the column names."""
+    if rows:
+        # Arrow keeps NaN as NaN, where a DataFrame would give NULL
+        new_rows = pa.Table.from_pylist(rows)  # read by the query below
+        con.execute(f"INSERT INTO {table} BY NAME SELECT * FROM new_rows")
+
+
+def store_statistics(
+    con,
+    target: StatsTarget,
+    record_id: int,
+    df: pd.DataFrame,
+    bins: list[tuple],
+    scalars: dict[str, float],
+    assembly_stats: list[dict],
+    part_stats: list[dict],
+    on_processed: Callable[[int], None] | None = None,
+) -> None:
+    """Replace the statistics of a record, all in one transaction.
+
+    If anything fails, *on_processed* included, the record keeps the
+    statistics it had.
 
     Parameters
     ----------
     con : duckdb.DuckDBPyConnection
-        Open connection.
+        Open connection, outside a transaction.
     target : StatsTarget
-        Tables to use.
+        Tables to fill.
     record_id : int
         Id of the record.
+    df : :class:`~pandas.DataFrame`
+        The record, with ``dt`` [s].
+    bins : list of tuple
+        Field bins used [T].
     scalars : dict
         Value by channel (units in ``config.SCALAR_CHANNEL_UNITS``).
+    assembly_stats, part_stats : list of dict
+        Rows of :func:`compute_assembly_bin_stats` and
+        :func:`compute_part_bin_stats`.
+    on_processed : callable, optional
+        Called with *record_id* before the transaction ends.
 
     Returns
     -------
     None
     """
-    for channel, value in scalars.items():
-        con.execute(
-            f"INSERT OR REPLACE INTO {target.prefix}_run_scalars VALUES (?, ?, ?, ?)",
-            [record_id, channel, value, SCALAR_CHANNEL_UNITS.get(channel)],
-        )
-
-
-def insert_assembly_bin_stats(con, target: StatsTarget, record_id: int, rows: list[dict]) -> None:
-    """Store rows of :func:`compute_assembly_bin_stats`, replacing existing ones.
-
-    Parameters
-    ----------
-    con : duckdb.DuckDBPyConnection
-        Open connection.
-    target : StatsTarget
-        Tables to use.
-    record_id : int
-        Id of the record.
-    rows : list of dict
-        Rows to store.
-
-    Returns
-    -------
-    None
-    """
-    for r in rows:
-        con.execute(
-            f"""
-            INSERT OR REPLACE INTO {target.prefix}_assembly_bin_stats
-                ({target.id_column}, field_bin_low, field_bin_high, channel,
-                 n_samples, sum_dt, sum_x_dt, sum_x2_dt, min_x, max_x)
-            VALUES (?,?,?,?,?,?,?,?,?,?)
-            """,
-            [
-                record_id,
-                r["field_bin_low"],
-                r["field_bin_high"],
-                r["channel"],
-                r["n_samples"],
-                r["sum_dt"],
-                r["sum_x_dt"],
-                r["sum_x2_dt"],
-                r["min_x"],
-                r["max_x"],
-            ],
-        )
-
-
-def insert_part_bin_stats(con, target: StatsTarget, record_id: int, rows: list[dict]) -> None:
-    """Store rows of :func:`compute_part_bin_stats`, replacing existing ones.
-
-    Parameters
-    ----------
-    con : duckdb.DuckDBPyConnection
-        Open connection.
-    target : StatsTarget
-        Tables to use.
-    record_id : int
-        Id of the record.
-    rows : list of dict
-        Rows to store.
-
-    Returns
-    -------
-    None
-    """
-    for r in rows:
-        con.execute(
-            f"""
-            INSERT OR REPLACE INTO {target.prefix}_part_bin_stats
-                ({target.id_column}, part_name, field_bin_low, field_bin_high, channel,
-                 n_samples, sum_dt, sum_x_dt, sum_x2_dt, min_x, max_x)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?)
-            """,
-            [
-                record_id,
-                r["part_name"],
-                r["field_bin_low"],
-                r["field_bin_high"],
-                r["channel"],
-                r["n_samples"],
-                r["sum_dt"],
-                r["sum_x_dt"],
-                r["sum_x2_dt"],
-                r["min_x"],
-                r["max_x"],
-            ],
-        )
+    scalar_rows = [
+        {"channel": channel, "value": value, "unit": SCALAR_CHANNEL_UNITS.get(channel)}
+        for channel, value in scalars.items()
+    ]
+    con.execute("BEGIN TRANSACTION")
+    try:
+        for table, rows in (
+            (f"{target.prefix}_run_scalars", scalar_rows),
+            (f"{target.prefix}_assembly_bin_stats", assembly_stats),
+            (f"{target.prefix}_part_bin_stats", part_stats),
+        ):
+            con.execute(f"DELETE FROM {table} WHERE {target.id_column} = ?", [record_id])
+            _insert_rows(con, table, [{target.id_column: record_id, **row} for row in rows])
+        mark_processed(con, target, record_id, df, bins)
+        if on_processed is not None:
+            on_processed(record_id)
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
 
 
 def ingest_files(
@@ -614,7 +572,8 @@ def ingest_files(
     verbose : bool, optional
         Print per-file progress and a final summary.
     on_processed : callable, optional
-        Called with the id of each record once its statistics are stored.
+        Called with the id of each record, in the transaction that stores its
+        statistics (:func:`store_statistics`).
 
     Returns
     -------
@@ -665,21 +624,16 @@ def ingest_files(
 
         try:
             scalars = compute_scalars(df, flow_to_m3s, rho_cp, units)
-            insert_scalars(con, target, record_id, scalars)
-
-            assembly_rows = compute_assembly_bin_stats(df, bins, assembly_channels)
-            insert_assembly_bin_stats(con, target, record_id, assembly_rows)
-
-            for _, part in parts.iterrows():
-                part_rows = compute_part_bin_stats(
-                    df, bins, part["part_name"], int(part["coil_index"])
-                )
-                insert_part_bin_stats(con, target, record_id, part_rows)
-
-            mark_processed(con, target, record_id, df, bins)
-            if on_processed is not None:
-                on_processed(record_id)
-
+            bin_rows = find_bin_rows(df, bins)
+            assembly_stats = compute_assembly_bin_stats(df, bin_rows, assembly_channels)
+            part_stats = [
+                row
+                for part in parts.itertuples()
+                for row in compute_part_bin_stats(df, bin_rows, part.part_name, int(part.coil_index))
+            ]
+            store_statistics(
+                con, target, record_id, df, bins, scalars, assembly_stats, part_stats, on_processed
+            )
             results["new"] += 1
 
         except Exception as exc:
