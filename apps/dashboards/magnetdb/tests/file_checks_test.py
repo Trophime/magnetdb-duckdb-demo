@@ -189,6 +189,23 @@ def test_experiment_table_tooltips_per_row():
     assert tips[2] == {} and tips[3] == {}
 
 
+def test_experiment_table_warns_that_extracted_heat_is_overestimated():
+    heat = selectors.EXTRACTED_HEAT_COLUMN
+    df = _table_df().assign(**{heat: 1.0})
+    _legend, table = selectors.experiment_table(
+        df, [*_COLUMNS, {"name": heat, "id": heat}], {}
+    ).children
+    assert list(table.tooltip_header) == [heat]
+    assert "Overestimated" in table.tooltip_header[heat]["value"]
+    assert [r["if"]["column_id"] for r in table.style_header_conditional] == [heat]
+
+
+def test_experiment_table_without_extracted_heat_has_no_header_note():
+    _legend, table = _table()
+    assert not getattr(table, "tooltip_header", None)
+    assert not getattr(table, "style_header_conditional", None)
+
+
 def test_experiment_table_legend_lists_integrity_colours_and_present_tags():
     legend, _table_ = _table(tags_by_id={1: [DCCT], 99: [SEVERE]})  # id 99 not in the table
     text = str(legend)

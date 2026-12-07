@@ -26,6 +26,7 @@ UNREADABLE_COLOR = "#f1aeb5"
 
 FILE_INTEGRITY_COLUMN = "File integrity"
 ETL_CHECKS_COLUMN = "ETL checks"
+EXTRACTED_HEAT_COLUMN = "Extracted heat (kWh)"
 # hidden column holding each row's colour key, so colours survive sorting
 _FLAG_COLUMN = "_flag"
 
@@ -1089,7 +1090,9 @@ def experiment_table(
         ``Experiment`` cell and the cell causing it take the row's colour
         (:func:`experiment_flag`), keyed on a hidden column so it survives
         sorting; cells are not selectable (Dash's highlight of the clicked
-        cell looked like a flag).
+        cell looked like a flag). The header of ``Extracted heat (kWh)``,
+        when present, is underlined and has a tooltip saying that the value
+        is overestimated.
     """
     data, tooltips, flags, present_tags = [], [], {}, []
     for record in table_df.to_dict("records"):
@@ -1126,6 +1129,18 @@ def experiment_table(
         for column in ("Experiment", flag["column"])
     ]
     table_kwargs = {"id": table_id} if table_id else {}
+    if any(column["id"] == EXTRACTED_HEAT_COLUMN for column in columns):
+        # known sensor bias, see to_duckdb/docs/statistics.md
+        note = i18n._(
+            "Overestimated: the flow and temperature difference measured on the river side of "
+            "the heat exchanger are too high. On M8, M9 and M10, the extracted energy exceeds "
+            "the electrical energy by 16 to 28 %, and by more at low power."
+        )
+        table_kwargs["tooltip_header"] = {EXTRACTED_HEAT_COLUMN: {"value": note, "type": "text"}}
+        table_kwargs["style_header_conditional"] = [
+            {"if": {"column_id": EXTRACTED_HEAT_COLUMN},
+             "textDecoration": "underline dotted", "cursor": "help"}
+        ]
     table = DataTable(
         columns=list(columns) + [
             {"name": i18n._("File integrity"), "id": FILE_INTEGRITY_COLUMN},

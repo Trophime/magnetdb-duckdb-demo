@@ -869,3 +869,7 @@ msgstr "2. Kies een signaalstatistiekbestand:"
 #: src/pages/stats_viewer.py
 msgid "Choose a Signal Stats file..."
 msgstr "Kies een signaalstatistiekbestand..."
+
+#: src/dash_selectors.py
+msgid "Overestimated: the flow and temperature difference measured on the river side of the heat exchanger are too high. On M8, M9 and M10, the extracted energy exceeds the electrical energy by 16 to 28 %, and by more at low power."
+msgstr "Overschat: het debiet en het temperatuurverschil die aan de rivierzijde van de warmtewisselaar worden gemeten, zijn te hoog. De afgevoerde energie overtreft de elektrische energie met 16 tot 28 % op M8, M9 en M10, en met meer bij laag vermogen."

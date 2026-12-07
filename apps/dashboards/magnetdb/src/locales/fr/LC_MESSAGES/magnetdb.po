@@ -875,3 +875,7 @@ msgstr "2. Choisir un fichier de statistiques de signaux :"
 #: src/pages/stats_viewer.py
 msgid "Choose a Signal Stats file..."
 msgstr "Choisir un fichier de statistiques de signaux..."
+
+#: src/dash_selectors.py
+msgid "Overestimated: the flow and temperature difference measured on the river side of the heat exchanger are too high. On M8, M9 and M10, the extracted energy exceeds the electrical energy by 16 to 28 %, and by more at low power."
+msgstr "Surestimée : le débit et l'écart de température mesurés côté rivière de l'échangeur sont trop élevés. L'énergie extraite dépasse l'énergie électrique de 16 à 28 % sur M8, M9 et M10, et davantage à faible puissance."
