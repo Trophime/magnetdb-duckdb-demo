@@ -107,13 +107,28 @@ python compute_exp_stats.py --db magnetdb.duckdb --assembly M10_A250429_00 --rep
 | Channel | Formula | Use |
 |---------|---------|-----|
 | `energy_j` | `Σ(Ptot · dt)` | Electricity billing |
-| `heat_extracted_j` | `Σ((tsb−teb) · Q_m³s · ρ·cₚ · dt)` | Heat estimate |
+| `heat_extracted_j` | `Σ((tsb−teb) · Q_m³s · ρ·cₚ · dt)` | Heat given to the river water; overestimated, see [below](#heat-extracted-exceeds-the-electrical-energy) |
 | `duration_s` | `Σ(dt)` | Total run duration |
 | `duration_field_on_s` | `Σ(dt)` where `Field > 0.1 T` | Magnet-on time |
 | `field_max`, `field_mean`, `field_median`, `field_std` | statistics of `Field` over the run | `exp_run_scalars` only |
 | `teb_mean`, `teb_count`, `bp_mean`, `bp_count` | mean and sample count of `teb` / `BP` | `op_run_scalars` only; used by [`populate overview-records-from-operationaldata`](populate.md#populate-overview-records-from-operationaldata) |
 
 Only the first four are additive; `query_cumstats.py` totals no other.
+
+#### Heat extracted exceeds the electrical energy
+
+`heat_extracted_j` is larger than `energy_j` on every housing. This is a measurement bias, not a computation error, and the stored values are not corrected. Ratio of the totals over all experiments (`magnetdb-2026-11-16-m8hybrid.duckdb`):
+
+| Housing | M8 | M9 | M10 | M7 | M5 |
+|---|---|---|---|---|---|
+| heat / electricity | 1.16 | 1.25 | 1.28 | 1.38 | 1.74 |
+
+The heat is measured on the river side of the heat exchanger only (`debitbrut`, `teb`, `tsb`). The energy balance made in the magnet-scipy project (`examples/energy_balance.py`; `examples/README.md`, "Heat exchanger does not close") gives, over 5000 M9/M10 plateaus, `Q_river ≈ 1.06–1.08 · Ptot + 1.3–1.5 MW`. Likely causes:
+
+- a constant offset of about 0.8 K on `tsb − teb`, present even at rest without current, worth 0.9–1.5 MW. It weighs most at low power;
+- about 9 % more once that offset is removed: `debitbrut` scale or gain of the temperature sensors.
+
+The flowmeters of the closed magnet loop are also off (about 11 % low, most likely), but they do not enter `heat_extracted_j`. Do not use this value as the heat available for recovery without a correction.
 
 *Assembly-level bins (`op_assembly_bin_stats` / `exp_assembly_bin_stats`)* — one row per (file, bin, channel):
 `Field`, `Pmagnet`, `Ptot`, `tsb`, `teb`, `debitbrut` (configurable via `--channels`).
