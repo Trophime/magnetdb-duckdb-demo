@@ -3,24 +3,25 @@ queries.py
 ==========
 Example queries against the MagnetDB DuckDB.
 
-Jupyter use: copy each numbered block as a separate cell.
-             Run the connection cell (DB_PATH + con = …) first.
+Usage:
+    python apps/tutorials/queries.py [--db FILE]
 
-Requirements:
-    pip install duckdb pandas
+Jupyter use: copy each numbered block as a separate cell, after this one:
+
+    from magnetdb_duckdb.cli_helpers import latest_db, open_db
+    con = open_db(latest_db())      # or open_db("path/to/file.duckdb")
+
+Requirements: the magnetdb_duckdb package (uv pip install -e ./to_duckdb)
 """
 
-from pathlib import Path
+import argparse
 
-import duckdb
-
-try:
-    DB_PATH = str(Path(__file__).resolve().parent.parent / "magnetdb.duckdb")
-except NameError:  # __file__ is undefined in Jupyter
-    DB_PATH = "magnetdb.duckdb"
+from magnetdb_duckdb.cli_helpers import add_db_argument, open_db
 
 if __name__ == "__main__":
-    con = duckdb.connect(DB_PATH, read_only=True)
+    parser = argparse.ArgumentParser(description="Example queries against the MagnetDB DuckDB.")
+    add_db_argument(parser)
+    con = open_db(parser.parse_args().db)
 
     # ── 1. Full assembly hierarchy ─────────────────────────────────────────────
     print("=== Assembly hierarchy ===")
@@ -68,11 +69,11 @@ if __name__ == "__main__":
     print(coil_map.to_string())
 
     # ── 3. All records for an assembly ────────────────────────────────────────
-    print("\n=== Records for M9_M19061901 ===")
+    print("\n=== Records for M9_A190619_00 ===")
     records = con.execute("""
         SELECT id, file, status
         FROM experiments
-        WHERE assembly_name = 'M9_M19061901'
+        WHERE assembly_name = 'M9_A190619_00'
         ORDER BY file
     """).df()
     print(records.to_string())

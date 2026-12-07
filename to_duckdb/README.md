@@ -446,7 +446,7 @@ done
 python magnetdb.py hoop-stress compute --all --db $DB
 
 # 6. Query
-python ../apps/tutorials/queries.py
+python ../apps/tutorials/queries.py --db $DB
 python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A190619_00 scalars
 python ../apps/tutorials/query_cumstats.py --db $DB --assembly M9_A190619_00 assembly-bins \
     --channels Ptot,tsb --plot
@@ -518,4 +518,10 @@ The diagram colour-codes tables by role:
 python ../apps/tutorials/queries.py
 ```
 
-When copying cells into Jupyter, paste the connection block (`DB_PATH` + `con = …`) first. `DB_PATH` falls back to `"magnetdb.duckdb"` (cwd-relative) when `__file__` is not defined in a notebook context.
+`--db` defaults to the newest `to_duckdb/magnetdb-*.duckdb`. When copying the numbered blocks into Jupyter, open the connection first:
+
+```python
+from magnetdb_duckdb.cli_helpers import latest_db, open_db
+
+con = open_db(latest_db())   # or open_db("path/to/file.duckdb")
+```
