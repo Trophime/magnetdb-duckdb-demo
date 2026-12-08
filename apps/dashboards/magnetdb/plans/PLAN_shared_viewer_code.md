@@ -1,7 +1,8 @@
 # Plan: packaging fixes, then shared viewer code (ROADMAP C11)
 
 **Status (2026-12-07): approved, with step 12 added; in progress.
-Steps 1–9 done. Next: step 10 (final checks).**
+Steps 1–9 done, and the automatic checks of step 10. Next: the user's browser
+check, then steps 11 and 12.**
 
 Related:
 - [REVIEW_readability_maintainability.md](../../../../REVIEW_readability_maintainability.md) §1 (copied
@@ -188,7 +189,7 @@ listed above.
 ## Defects found
 
 Steps 1–11 keep them as they are. Step 12 fixes defects 1 and 2; defects 3
-and 4 stay open.
+to 5 stay open.
 
 1. **`I_BOB` uses the default database.** `file_viewer.py` calls
    `assembly_has_supra` and `get_hybrid_khz_source` without the selected
@@ -203,6 +204,11 @@ and 4 stay open.
    tests `info.get(key) or []` on a NumPy array, which raises `ValueError`
    when the array is empty or has several files. It happens with `t` as the
    x-axis (on Overview records, only with incidents shown).
+5. **The CSV of a graph that followed a zoom holds the whole file** (found in
+   step 10, in the old version too). The zoom is applied to the other graphs,
+   but the browser does not report it as theirs (`relayoutData`), and the
+   download reads only the group's own graph. The CSV of the graph the user
+   zoomed is right.
 
 ## Assumptions and open questions
 
@@ -239,6 +245,14 @@ and 4 stay open.
    5 tests; no new difference. Defect 4 kept as it was.
 9. (2026-12-08) Overview-record query, columns and section, and assembly-history
    columns: no new difference; the query returns the same 3,071 rows.
+10. (2026-12-08) Automatic checks done, **the user's browser check is left**:
+    - 310 tests pass; `ruff check .`: 43 findings (63 before), none in
+      `viewer_common.py`; the same 202 translatable messages;
+    - the version of `af2585c` and the new one driven side by side in headless
+      Chrome on the 5 pages and on an M8 file with `I_BOB`: same curves, zoom
+      sync, cursors and zoom kept after a new sensor, no browser or server error,
+      12 CSV files identical byte for byte;
+    - about 2,050 fewer lines in `src/`.
 
 **To resume.** The comparison scripts and the baseline are in
 `~/magnetdb-checks/shared_viewer_code/` (outside the repository). From this
