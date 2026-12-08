@@ -207,3 +207,53 @@ def test_filter_assemblies(assemblies, housing, year, status, expected):
 
 def test_filter_assemblies_lists_the_newest_first(assemblies):
     assert vc.filter_assemblies("db", "M9", "All", "All") == ["M9_A240101_00", "M9_A230101_00"]
+
+
+# ---------------------------------------------------------------------------
+# Record pages
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "sources, expected",
+    [
+        # local time of the file name, as naive UTC; the Overview file comes first
+        (
+            {
+                "sources_overview": ["M9_Overview_250701-1000.tdms"],
+                "sources_pupitre": ["2025.07.01 - 09:59:30.txt"],
+            },
+            pd.Timestamp("2025-07-01 08:00:00"),
+        ),
+        ({"sources_pupitre": ["2025.12.02 - 14:30:46.txt"]}, pd.Timestamp("2025-12-02 13:30:46")),
+        ({"sources_overview": []}, None),
+        ({}, None),
+    ],
+)
+def test_resolve_t0_reference(sources, expected):
+    assert vc.resolve_t0_reference(sources) == expected
+
+
+def test_record_csv(monkeypatch):
+    monkeypatch.setattr(plot, "annotated_axis_unit", lambda _files, _group: ("I", "A"))
+    monkeypatch.setattr(plot, "display_values", lambda values, *_args, **_kwargs: values)
+    monkeypatch.setattr(plot, "value_column_header", lambda unit: f"value [{unit}]")
+    t = [0.0, 1.0, 2.0]
+    files_data = [
+        {"file": "a.txt", "df": pd.DataFrame({"t": t, "I1": [1, 2, 3]}), "sensors": ["I1", "absent"]},
+        {"file": "no_x.txt", "df": pd.DataFrame({"I1": [7]}), "sensors": ["I1"]},
+        {
+            "file": "SUPERVISION",
+            "df": pd.DataFrame({"t": t, "supervision:teb": [4, 5, 6]}),
+            "sensors": ["supervision:teb"],
+        },
+    ]
+    df = vc.record_csv(files_data, "Group", "t", [1.0, 2.0])
+    assert df.columns.tolist() == ["t", "file", "sensor", "value [A]"]
+    assert df.to_numpy().tolist() == [
+        [1.0, "a.txt", "I1", 2],
+        [2.0, "a.txt", "I1", 3],
+        [1.0, "SUPERVISION", "teb [SUPERVISION]", 5],
+        [2.0, "SUPERVISION", "teb [SUPERVISION]", 6],
+    ]
+    assert vc.record_csv(files_data[1:2], "Group", "t", None) is None

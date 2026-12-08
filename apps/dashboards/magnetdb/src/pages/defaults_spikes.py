@@ -4,7 +4,6 @@ import dash
 import pandas as pd
 from dash import ALL, Input, Output, State, ctx, dcc, html
 from dash.exceptions import PreventUpdate
-from plotly import graph_objects as go
 from python_magnetrun.utils.files import classify_pigbrother_file
 from python_magnetrun.utils.timestamps import parse_filename_timestamp
 from python_magnetrun.utils.timezone import local_to_utc_naive, utc_naive_to_local
@@ -23,27 +22,6 @@ dash.register_page(
     order=8,
     title=lambda: i18n._("Defaults & Spikes"),
 )
-
-
-def _empty_fig():
-    """Placeholder figure, rebuilt on every call so its text tracks the request's language."""
-    fig = go.Figure()
-    fig.update_layout(
-        annotations=[
-            {
-                "text": i18n._("Check a sensor to display its curve"),
-                "xref": "paper",
-                "yref": "paper",
-                "showarrow": False,
-                "font": {"color": "#888888"},
-            }
-        ],
-        xaxis={"visible": False},
-        yaxis={"visible": False},
-        template="plotly_white",
-        margin={"l": 20, "r": 20, "t": 30, "b": 20},
-    )
-    return fig
 
 
 def _record_sources(record_filename, db_path, include_archive=False):
@@ -85,35 +63,6 @@ def _shift_incident_t(entry, record_t0_utc):
     df = entry["df"].copy()
     df["t"] = (df["timestamp"] - pd.Timestamp(record_t0_utc)).dt.total_seconds()
     return {**entry, "df": df}
-
-
-def _resolve_t0_reference(info):
-    """Best-effort naive-UTC t=0 reference for elapsed-time (``t``) mode.
-
-    Tries the first ``sources_overview`` file, then ``sources_archive``, then
-    ``sources_pupitre`` (first non-empty list wins), parsing only its filename
-    (never loading data) via :func:`~python_magnetrun.utils.timestamps.parse_filename_timestamp`
-    and converting local time to naive UTC.
-
-    Parameters
-    ----------
-    info : dict
-        Result of :func:`~magnetdb_analysis.get_overview_record_sources`.
-
-    Returns
-    -------
-    :class:`~pandas.Timestamp` or None
-        Naive-UTC reference timestamp, or ``None`` if no source file is
-        available or parseable.
-    """
-    for key in ("sources_overview", "sources_archive", "sources_pupitre"):
-        files = info.get(key) or []
-        if len(files) == 0:
-            continue
-        dt_local = parse_filename_timestamp(files[0])
-        if dt_local is not None:
-            return pd.Timestamp(local_to_utc_naive(dt_local, "Europe/Paris"))
-    return None
 
 
 def _list_incidents(event_files):
@@ -486,7 +435,7 @@ def update_groups(selected_record, selected_incident, selected_db, include_archi
                 options,
                 default_checked,
                 open_by_default=group_name == "Magnetic_Field",
-                figure=_empty_fig(),
+                figure=viewer.empty_figure(),
             )
         )
 
@@ -569,7 +518,7 @@ def update_graphs(
         message (``""`` when none).
     """
     if not selected_record or not all_sensor_ids:
-        return [_empty_fig() for _ in all_sensor_ids], ""
+        return [viewer.empty_figure() for _ in all_sensor_ids], ""
 
     # Only checklist/downsampling/include-archive/style-save toggles keep the
     # current zoom (they refine the existing view); picking a different
@@ -589,13 +538,13 @@ def update_graphs(
     include_archive = bool(include_archive_value)
     housing, regular_files, event_files = _record_sources(selected_record, selected_db, include_archive)
     if housing is None:
-        return [_empty_fig() for _ in all_sensor_ids], ""
+        return [viewer.empty_figure() for _ in all_sensor_ids], ""
 
     info = db.get_overview_record_sources(selected_record, selected_db)
 
     record_t0_utc = None
     if selected_x == "t":
-        record_t0_utc = _resolve_t0_reference(info) if info else None
+        record_t0_utc = viewer.resolve_t0_reference(info) if info else None
 
     # SUPERVISION data is sliced to the whole record's [t0, t0+duration] span
     # (naive UTC, as stored), same as its native regular-file data — the
@@ -644,7 +593,7 @@ def update_graphs(
         group_name = sensor_id["index"]
         selected_values = sensor_values or []
         if not selected_values:
-            figures.append(_empty_fig())
+            figures.append(viewer.empty_figure())
             continue
 
         files_data = db.collect_group_files_data(
@@ -793,7 +742,7 @@ def download_group_csv_defaults_spikes(
             supervision_window = (sup_start, sup_start + pd.Timedelta(seconds=float(sup_duration)))
 
     files_data = db.collect_group_files_data(mruns, housing, group_name, selected_values, group_entries)
-    record_t0_utc = _resolve_t0_reference(info) if selected_x == "t" and info else None
+    record_t0_utc = viewer.resolve_t0_reference(info) if selected_x == "t" and info else None
     if record_t0_utc is not None:
         files_data = [
             _shift_incident_t(entry, record_t0_utc) if entry["file"] == selected_incident else entry
@@ -817,35 +766,9 @@ def download_group_csv_defaults_spikes(
     x_range = viewer.zoom_range(relayout_by_group.get(group_name))
     analysis_range = viewer.to_utc_range(x_range, selected_x)
 
-    # Same y-axis unit as the graph's create_annotated_plot().
-    _, target_unit = plot.annotated_axis_unit(files_data, group_name)
-    tidy_frames = []
-    for entry in files_data:
-        df = entry["df"]
-        if selected_x not in df.columns:
-            continue
-        df = db.filter_by_x_range(df, selected_x, analysis_range)
-        for sensor in entry["sensors"]:
-            if sensor not in df.columns:
-                continue
-            is_supervision = sensor.startswith("supervision:")
-            label = sensor[len("supervision:"):] if is_supervision else sensor
-            tidy_frames.append(pd.DataFrame({
-                selected_x: df[selected_x],
-                "file": entry["file"],
-                "sensor": f"{label} [SUPERVISION]" if is_supervision else label,
-                "value": plot.display_values(
-                    df[sensor], entry.get("mrun"), sensor, group_name, target_unit,
-                    native_group=entry.get("native_group"),
-                ),
-            }))
-
-    if not tidy_frames:
+    csv_df = viewer.record_csv(files_data, group_name, selected_x, analysis_range)
+    if csv_df is None:
         raise PreventUpdate
-
-    csv_df = pd.concat(tidy_frames, ignore_index=True).rename(
-        columns={"value": plot.value_column_header(target_unit)}
-    )
     return dcc.send_data_frame(csv_df.to_csv, f"{group_name}.csv", index=False)
 
 

@@ -1,7 +1,7 @@
 # Plan: packaging fixes, then shared viewer code (ROADMAP C11)
 
 **Status (2026-12-07): approved, with step 12 added; in progress.
-Steps 1–7 done. Next: step 8 (record pages).**
+Steps 1–8 done. Next: step 9 (statistics pages).**
 
 Related:
 - [REVIEW_readability_maintainability.md](../../../../REVIEW_readability_maintainability.md) §1 (copied
@@ -235,6 +235,8 @@ and 4 stay open.
    of `viewer_pages_test.py` unchanged. The viewers have 235–281 lines each
    (873–1,097 before step 5). The log lines of the shared callbacks start with
    the page prefix (`[fv]`) instead of the file name.
+8. (2026-12-08) Empty figure, elapsed-time origin and CSV of the record pages:
+   5 tests; no new difference. Defect 4 kept as it was.
 
 **To resume.** The comparison scripts and the baseline are in
 `~/magnetdb-checks/shared_viewer_code/` (outside the repository). From this

@@ -10,6 +10,7 @@ import pandas as pd
 from dash import ALL, Input, Output, Patch, State, ctx, dcc, html
 from dash.exceptions import PreventUpdate
 from plotly import graph_objects as go
+from python_magnetrun.utils.timestamps import parse_filename_timestamp
 from python_magnetrun.utils.timezone import local_to_utc_naive
 
 import dash_selectors as selectors
@@ -409,6 +410,35 @@ def register_assembly_filters(
 # ---------------------------------------------------------------------------
 
 
+def empty_figure() -> go.Figure:
+    """Figure of a group without checked sensor.
+
+    Built on every call, so that its text is in the language of the request.
+
+    Returns
+    -------
+    plotly.graph_objects.Figure
+        Figure with a text and no axes.
+    """
+    fig = go.Figure()
+    fig.update_layout(
+        annotations=[
+            {
+                "text": i18n._("Check a sensor to display its curve"),
+                "xref": "paper",
+                "yref": "paper",
+                "showarrow": False,
+                "font": {"color": "#888888"},
+            }
+        ],
+        xaxis={"visible": False},
+        yaxis={"visible": False},
+        template="plotly_white",
+        margin={"l": 20, "r": 20, "t": 30, "b": 20},
+    )
+    return fig
+
+
 def sensor_group_block(
     prefix: str,
     group_name: str,
@@ -637,27 +667,6 @@ def sensor_menus(
         if group_name not in file_groups
     ]
     return blocks
-
-
-def _no_sensor_figure() -> go.Figure:
-    """Empty figure that asks to check a sensor."""
-    fig = go.Figure()
-    fig.update_layout(
-        annotations=[
-            {
-                "text": i18n._("Check a sensor to display its curve"),
-                "xref": "paper",
-                "yref": "paper",
-                "showarrow": False,
-                "font": {"color": "#888888"},
-            }
-        ],
-        xaxis={"visible": False},
-        yaxis={"visible": False},
-        template="plotly_white",
-        margin={"l": 20, "r": 20, "t": 30, "b": 20},
-    )
-    return fig
 
 
 def _hybrid_figure(mrun, selected_file, selected_assembly, group_name, plot_args) -> go.Figure | None:
@@ -909,7 +918,7 @@ def register_sensor_callbacks(prefix: str, supervision: bool = True, hybrid: boo
         relayouts,
         user_style,
     ):
-        empty_fig = _no_sensor_figure()
+        empty_fig = empty_figure()
         if not selected_file or not selected_assembly:
             return [empty_fig for _ in checklist_ids]
 
@@ -1006,4 +1015,92 @@ def register_sensor_callbacks(prefix: str, supervision: bool = True, hybrid: boo
             group_name, selected_file, selected_assembly, supervision
         ),
         extra_states=[State(f"{prefix}-file", "value"), State(f"{prefix}-assembly", "value")],
+    )
+
+
+# ---------------------------------------------------------------------------
+# Record pages: Overview records, Defaults & Spikes
+# ---------------------------------------------------------------------------
+
+
+def resolve_t0_reference(info: dict) -> pd.Timestamp | None:
+    """Origin of the elapsed time (``t``) of an overview record.
+
+    Taken from the name of its first Overview file, else of its first Archive
+    file, else of its first pupitre file; no data is loaded.
+
+    Parameters
+    ----------
+    info : dict
+        Result of :func:`magnetdb_analysis.get_overview_record_sources`.
+
+    Returns
+    -------
+    :class:`~pandas.Timestamp` or None
+        Naive UTC time; ``None`` when no file name gives one.
+    """
+    for key in ("sources_overview", "sources_archive", "sources_pupitre"):
+        files = info.get(key) or []
+        if len(files) == 0:
+            continue
+        dt_local = parse_filename_timestamp(files[0])
+        if dt_local is not None:
+            return pd.Timestamp(local_to_utc_naive(dt_local, "Europe/Paris"))
+    return None
+
+
+def record_csv(
+    files_data: list[dict], group_name: str, x_col: str, x_range: list | None
+) -> pd.DataFrame | None:
+    """Data of the checked sensors of a group, one row per sample, file and sensor.
+
+    Parameters
+    ----------
+    files_data : list of dict
+        Data of each file, from :func:`magnetdb_analysis.collect_group_files_data`.
+    group_name : str
+        Sensor group.
+    x_col : str
+        X column: ``"timestamp"`` or ``"t"``.
+    x_range : list or None
+        Range to keep, from :func:`to_utc_range`.
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame` or None
+        Columns *x_col*, ``file``, ``sensor`` and the value with its unit, the
+        one of the graph; ``None`` when there is nothing to export.
+    """
+    _, target_unit = plot.annotated_axis_unit(files_data, group_name)
+    frames = []
+    for entry in files_data:
+        df = entry["df"]
+        if x_col not in df.columns:
+            continue
+        df = db.filter_by_x_range(df, x_col, x_range)
+        for sensor in entry["sensors"]:
+            if sensor not in df.columns:
+                continue
+            label = sensor.removeprefix(_SUPERVISION)
+            frames.append(
+                pd.DataFrame(
+                    {
+                        x_col: df[x_col],
+                        "file": entry["file"],
+                        "sensor": label if label == sensor else f"{label} [SUPERVISION]",
+                        "value": plot.display_values(
+                            df[sensor],
+                            entry.get("mrun"),
+                            sensor,
+                            group_name,
+                            target_unit,
+                            native_group=entry.get("native_group"),
+                        ),
+                    }
+                )
+            )
+    if not frames:
+        return None
+    return pd.concat(frames, ignore_index=True).rename(
+        columns={"value": plot.value_column_header(target_unit)}
     )
