@@ -50,6 +50,14 @@ ZOOM = ["2025-12-02 14:32:00", "2025-12-02 14:34:00"]
 ZOOM_UTC = [pd.Timestamp("2025-12-02 13:32:00"), pd.Timestamp("2025-12-02 13:34:00")]
 
 
+DATABASE = "selected.duckdb"
+
+
+def _selected_db(prefix):
+    """Last argument of the callbacks that need the database: the File viewer's, for Hybrid data."""
+    return [DATABASE] if prefix == "fv" else []
+
+
 def _id(prefix, name):
     """Component id (or pattern-matching type) *name* of the viewer page *prefix*."""
     return f"{prefix}-{name}"
@@ -122,7 +130,9 @@ def _menus(prefix, file, saved=None, pending=None):
     )
     checklist = _id(prefix, "group-sensors-checklist")
     ids = [{"type": checklist, "index": group} for group in saved]
-    blocks, left_pending = _call(output, [file, ASSEMBLY, list(saved.values()), ids, pending])
+    blocks, left_pending = _call(
+        output, [file, ASSEMBLY, list(saved.values()), ids, pending, *_selected_db(prefix)]
+    )
     assert left_pending == []
     return blocks
 
@@ -134,7 +144,10 @@ def _figures(prefix, file, checked, triggered, relayout=None, x="timestamp"):
     )
     checklist = _id(prefix, "group-sensors-checklist")
     ids = [{"type": checklist, "index": group} for group in checked]
-    args = [file, ASSEMBLY, x, list(checked.values()), ids, "raw data", 0, [relayout], None]
+    args = [
+        file, ASSEMBLY, x, list(checked.values()), ids, "raw data", 0, [relayout], None,
+        *_selected_db(prefix),
+    ]
     return _call(f"{output}.figure", args, triggered)
 
 
@@ -208,6 +221,19 @@ def test_figures_supervision_trace(prefix):
     (fig,) = _figures(prefix, PUPITRE, checked, _id(prefix, "file"))
     assert len(fig.data) == 2
     assert fig.data[1].name == "teb [SUPERVISION]"
+
+
+def test_hybrid_data_come_from_the_selected_database(hybrid, monkeypatch):
+    """Not from the default one: another database may have other records."""
+    used = []
+    monkeypatch.setattr(db, "assembly_has_supra", lambda _assembly, db_path=None: used.append(db_path) or True)
+    monkeypatch.setattr(
+        db, "get_hybrid_khz_source", lambda _housing, _file, db_path=None: used.append(db_path) or "kHz/2025-12-02"
+    )
+    _menus("fv", PUPITRE)
+    assert used == [DATABASE, DATABASE]
+    _figures("fv", PUPITRE, {"Courants_Alimentations": ["hybrid:I_BOB"]}, _id("fv", "file"))
+    assert used == [DATABASE] * 3
 
 
 def test_figures_hybrid_trace(hybrid):

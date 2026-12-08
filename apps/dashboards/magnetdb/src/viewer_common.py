@@ -601,6 +601,7 @@ def sensor_menus(
     auto_checked: list[str],
     supervision: bool,
     hybrid: bool,
+    db_path: str | None = None,
 ) -> list[html.Details]:
     """Blocks of every sensor group of a file.
 
@@ -621,6 +622,8 @@ def sensor_menus(
     hybrid : bool
         Offer ``I_BOB`` when the assembly has a superconducting magnet and
         Hybrid data go with the file (M8).
+    db_path : str, optional
+        Selected database, for *hybrid*.
 
     Returns
     -------
@@ -646,8 +649,8 @@ def sensor_menus(
         if (
             hybrid
             and group_name == _HYBRID_GROUP
-            and db.assembly_has_supra(selected_assembly)
-            and db.get_hybrid_khz_source(housing, selected_file)
+            and db.assembly_has_supra(selected_assembly, db_path)
+            and db.get_hybrid_khz_source(housing, selected_file, db_path)
         ):
             options.append({"label": "I_BOB [Hybrid] (I [A])", "value": f"{_HYBRID}I_BOB"})
 
@@ -669,10 +672,12 @@ def sensor_menus(
     return blocks
 
 
-def _hybrid_figure(mrun, selected_file, selected_assembly, group_name, plot_args) -> go.Figure | None:
+def _hybrid_figure(
+    mrun, selected_file, selected_assembly, group_name, plot_args, db_path
+) -> go.Figure | None:
     """Curve of ``I_BOB``, ``None`` without Hybrid data for this file."""
     housing = selected_assembly.split("_")[0]
-    source = db.get_hybrid_khz_source(housing, selected_file)
+    source = db.get_hybrid_khz_source(housing, selected_file, db_path)
     if not source:
         return None
     start, end = mrun.MagnetData.get_time_range()
@@ -689,7 +694,7 @@ def _hybrid_figure(mrun, selected_file, selected_assembly, group_name, plot_args
 
 
 def _group_figure(
-    mrun, selected_file, selected_assembly, group_name, values, supervision, hybrid, plot_args
+    mrun, selected_file, selected_assembly, group_name, values, supervision, hybrid, plot_args, db_path
 ) -> go.Figure | None:
     """Curves of the checked sensors of a group, all sources together."""
     sensors, supervision_values, hybrid_values = _split_sources(values)
@@ -715,7 +720,9 @@ def _group_figure(
             trace.name = f"{trace.name.removeprefix(_SUPERVISION)} [SUPERVISION]"
         figures.append(fig)
     if hybrid and hybrid_values and group_name == _HYBRID_GROUP:
-        fig = _hybrid_figure(mrun, selected_file, selected_assembly, group_name, plot_args)
+        fig = _hybrid_figure(
+            mrun, selected_file, selected_assembly, group_name, plot_args, db_path
+        )
         if fig is not None:
             figures.append(fig)
 
@@ -862,6 +869,9 @@ def register_sensor_callbacks(prefix: str, supervision: bool = True, hybrid: boo
     """
     graphs = {"type": f"{prefix}-dynamic-graph", "index": ALL}
     checklists = {"type": f"{prefix}-group-sensors-checklist", "index": ALL}
+    # The selected database, last argument of the callbacks; only needed to find
+    # the Hybrid data of a file.
+    database = [State("dd-database", "value")] if hybrid else []
 
     @dash.callback(
         Output(f"{prefix}-sensors-selectors-container", "children"),
@@ -871,9 +881,10 @@ def register_sensor_callbacks(prefix: str, supervision: bool = True, hybrid: boo
         State(checklists, "value"),
         State(checklists, "id"),
         State(f"{prefix}-pending-auto-plot", "data"),
+        *database,
     )
     def _update_menus(
-        selected_file, selected_assembly, checklist_values, checklist_ids, pending_auto_plot
+        selected_file, selected_assembly, checklist_values, checklist_ids, pending_auto_plot, *selected_db
     ):
         if not selected_file or not selected_assembly:
             return [], dash.no_update
@@ -890,6 +901,7 @@ def register_sensor_callbacks(prefix: str, supervision: bool = True, hybrid: boo
             pending_auto_plot or [],
             supervision,
             hybrid,
+            *selected_db,
         )
         # the sensors to check by themselves are for the first file of the page
         # only: after that, the user's own choices are kept
@@ -906,6 +918,7 @@ def register_sensor_callbacks(prefix: str, supervision: bool = True, hybrid: boo
         Input(f"{prefix}-style-version", "data"),
         State(graphs, "relayoutData"),
         State("user-style", "data"),
+        *database,
     )
     def _update_figures(
         selected_file,
@@ -917,6 +930,7 @@ def register_sensor_callbacks(prefix: str, supervision: bool = True, hybrid: boo
         _style_version,
         relayouts,
         user_style,
+        *selected_db,
     ):
         empty_fig = empty_figure()
         if not selected_file or not selected_assembly:
@@ -950,7 +964,15 @@ def register_sensor_callbacks(prefix: str, supervision: bool = True, hybrid: boo
                 figures.append(empty_fig)
                 continue
             fig = _group_figure(
-                mrun, selected_file, selected_assembly, group_name, values, supervision, hybrid, plot_args
+                mrun,
+                selected_file,
+                selected_assembly,
+                group_name,
+                values,
+                supervision,
+                hybrid,
+                plot_args,
+                selected_db[0] if selected_db else None,
             )
             if fig is None:
                 fig = empty_fig
