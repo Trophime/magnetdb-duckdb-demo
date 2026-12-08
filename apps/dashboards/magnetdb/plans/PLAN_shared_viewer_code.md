@@ -1,7 +1,7 @@
 # Plan: packaging fixes, then shared viewer code (ROADMAP C11)
 
 **Status (2026-12-07): approved, with step 12 added; in progress.
-Steps 1–6 done. Next: step 7 (sensor menus, figures, CSV).**
+Steps 1–7 done. Next: step 8 (record pages).**
 
 Related:
 - [REVIEW_readability_maintainability.md](../../../../REVIEW_readability_maintainability.md) §1 (copied
@@ -230,6 +230,11 @@ and 4 stay open.
    change is the expected one ("Clear cursors" of the 3 viewers), layouts and
    outputs identical. The 5 pages lose about 860 lines.
 6. (2026-12-08) Filters and magnets table: 9 tests; no new difference.
+7. (2026-12-08) Sensor group block (5 pages), then menus, figures, CSV, checklist
+   reset and style context (3 viewers): no new difference, the expected values
+   of `viewer_pages_test.py` unchanged. The viewers have 235–281 lines each
+   (873–1,097 before step 5). The log lines of the shared callbacks start with
+   the page prefix (`[fv]`) instead of the file name.
 
 **To resume.** The comparison scripts and the baseline are in
 `~/magnetdb-checks/shared_viewer_code/` (outside the repository). From this

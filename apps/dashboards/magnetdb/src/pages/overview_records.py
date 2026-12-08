@@ -501,67 +501,13 @@ def update_groups(selected_record, selected_db, include_archive_value, include_i
         ]
 
         blocks.append(
-            html.Details(
-                [
-                    html.Summary(
-                        f"📂 {i18n._(group_name)}",
-                        style={
-                            "fontWeight": "bold",
-                            "cursor": "pointer",
-                            "padding": "10px 15px",
-                            "backgroundColor": "#e9ecef",
-                            "borderBottom": "1px solid #ddd",
-                            "outline": "none",
-                            "fontSize": "16px",
-                        },
-                    ),
-                    style_editor.gear_button("ov", group_name),
-                    style_editor.download_button("ov", group_name),
-                    html.Div(
-                        [
-                            html.Div(
-                                dcc.Checklist(
-                                    id={"type": "ov-group-sensors-checklist", "index": group_name},
-                                    options=options,
-                                    value=default_checked,
-                                    labelStyle={
-                                        "display": "block",
-                                        "marginLeft": "25px",
-                                        "marginBottom": "4px",
-                                    },
-                                ),
-                                style={
-                                    "width": "250px",
-                                    "flexShrink": 0,
-                                    "padding": "10px",
-                                    "borderRight": "1px solid #ddd",
-                                    "backgroundColor": "#ffffff",
-                                },
-                            ),
-                            html.Div(
-                                selectors.loading_region(
-                                    selectors.graph(
-                                        id={"type": "ov-dynamic-graph", "index": group_name},
-                                        figure=_empty_fig(),
-                                        style={"height": "350px"},
-                                    )
-                                ),
-                                style={"flexGrow": 1, "minWidth": "0", "padding": "10px"},
-                            ),
-                        ],
-                        style={"display": "flex", "flexDirection": "row", "backgroundColor": "#f8f9fa"},
-                    ),
-                ],
-                open=(group_name == "Magnetic_Field"),
-                style={
-                    "border": "1px solid #007bff",
-                    "borderRadius": "8px",
-                    "marginBottom": "20px",
-                    "boxShadow": "0 2px 4px rgba(0,0,0,0.05)",
-                    "overflow": "hidden",
-                    "backgroundColor": "#ffffff",
-                    "position": "relative",
-                },
+            viewer.sensor_group_block(
+                "ov",
+                group_name,
+                options,
+                default_checked,
+                open_by_default=group_name == "Magnetic_Field",
+                figure=_empty_fig(),
             )
         )
 
