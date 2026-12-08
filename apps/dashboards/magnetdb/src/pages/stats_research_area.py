@@ -43,17 +43,6 @@ def experiments_columns():
     ]
 
 
-def overview_record_columns():
-    return [
-        (
-            {"name": c, "id": c, "presentation": "markdown"}
-            if c in ("Overview Record", "Assembly", "Signal stats")
-            else {"name": c, "id": c}
-        )
-        for c in ("Overview Record", "Assembly", "Housing", "Mode", "t0", "Signal stats")
-    ]
-
-
 def _no_data_message(text):
     """One-liner italic-gray placeholder for an empty accordion section."""
     return html.Div(text, style={"color": "#888", "fontStyle": "italic"})
@@ -131,7 +120,7 @@ def _overview_records_section(ov_df):
     table_df["t0"] = table_df["t0"].apply(i18n.format_date)
 
     return DataTable(
-        columns=overview_record_columns(),
+        columns=selectors.overview_record_columns(),
         data=table_df.to_dict("records"),
         page_size=10,
         sort_action="native",

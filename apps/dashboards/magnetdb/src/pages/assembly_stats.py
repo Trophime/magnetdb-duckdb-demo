@@ -3,7 +3,6 @@ import duckdb
 import pandas as pd
 import plotly.express as px
 from dash import Input, Output, State, html
-from dash.dash_table import DataTable
 from plotly import graph_objects as go
 
 import dash_selectors as selectors
@@ -12,8 +11,6 @@ import magnetdb_analysis as db
 from experiment_links import (
     assembly_link,
     experiment_link,
-    overview_record_link,
-    signal_stats_links,
 )
 
 # --- 1. ENREGISTREMENT ET LAYOUT DASH ---
@@ -133,42 +130,6 @@ def load_data(db_path=None):
     return df
 
 
-def load_overview_records(db_path=None):
-    """Load all overview_records rows, joined with their assembly and housing.
-
-    Parameters
-    ----------
-    db_path : str, optional
-        Path to the DuckDB database. Defaults to :data:`db.DB_PATH`.
-
-    Returns
-    -------
-    :class:`~pandas.DataFrame`
-        One row per overview record, with ``Overview Record``, ``Assembly``,
-        ``Housing``, ``Mode``, ``t0``, and ``Stats`` columns, most recent
-        ``t0`` first (NULLs last).
-    """
-    db_path = db_path or db.DB_PATH
-    con = duckdb.connect(db_path, read_only=True)
-
-    df = con.execute("""
-            SELECT
-                filename AS "Overview Record",
-                assembly_name AS Assembly,
-                housing AS Housing,
-                mode AS Mode,
-                t0,
-                array_to_string(COALESCE(sources_signal_stats, []), ', ') AS "Signal stats"
-            FROM overview_records
-            WHERE merged_into IS NULL
-            ORDER BY t0 DESC NULLS LAST, filename
-        """).fetchdf()
-
-    con.close()
-
-    return df
-
-
 def load_field_bin_stats(experiment_ids, db_path=None):
     """Load per-assembly magnetic-field-bin time distribution for a set of experiments.
 
@@ -254,63 +215,6 @@ def table_columns():
         for c in EXP_RUN_SCALARS_COLUMNS
         if c not in ("File", "ID")
     ]
-
-
-def overview_record_columns():
-    return [
-        (
-            {"name": c, "id": c, "presentation": "markdown"}
-            if c in ("Overview Record", "Assembly", "Signal stats")
-            else {"name": c, "id": c}
-        )
-        for c in ("Overview Record", "Assembly", "Housing", "Mode", "t0", "Signal stats")
-    ]
-
-
-def _overview_records_section(overview_df, start_date=None, end_date=None):
-    """Build the "Overview records" accordion content for a pre-filtered dataframe.
-
-    Parameters
-    ----------
-    overview_df : :class:`~pandas.DataFrame`
-        Rows from :func:`load_overview_records`, already filtered to the
-        page's current Housing/Year/Assembly selection.
-    start_date, end_date : str, optional
-        Inclusive ``t0`` date bounds (``"YYYY-MM-DD"``) from the section's
-        date-range picker. No date filtering when both are ``None``.
-
-    Returns
-    -------
-    :class:`~dash.html.Div` or :class:`dash.dash_table.DataTable`
-        A "no records" message if *overview_df* is empty, otherwise a
-        `DataTable` of its rows (linked into ``/overview-records``).
-    """
-    overview_df = selectors.filter_by_date_range(
-        overview_df, "t0", start_date, end_date
-    )
-
-    if overview_df.empty:
-        return html.Div(
-            i18n._("No overview records found for the current filters."),
-            style={"color": "#888", "fontStyle": "italic"},
-        )
-
-    table_df = overview_df.copy()
-    table_df["Overview Record"] = table_df.apply(overview_record_link, axis=1)
-    table_df["Signal stats"] = table_df.apply(signal_stats_links, axis=1)
-    table_df["Assembly"] = table_df.apply(assembly_link, axis=1)
-    table_df["t0"] = table_df["t0"].apply(i18n.format_date)
-
-    return DataTable(
-        columns=overview_record_columns(),
-        data=table_df.to_dict("records"),
-        page_size=10,
-        sort_action="native",
-        style_table={"overflowX": "auto"},
-        style_cell={"textAlign": "center", "padding": "6px"},
-        style_header={"fontWeight": "bold"},
-        style_data_conditional=selectors.missing_date_style("t0"),
-    )
 
 
 def _magnets_section(selected_assembly, db_path):
@@ -734,7 +638,7 @@ def update_assembly_stats(
     )
     fig_field_on_style = {}
 
-    overview_plot_df = load_overview_records(selected_db)
+    overview_plot_df = db.load_overview_records(selected_db)
     if selected_housing and selected_housing != selectors.ALL:
         overview_plot_df = overview_plot_df[
             overview_plot_df["Housing"] == selected_housing
@@ -780,7 +684,7 @@ def update_assembly_stats(
         table_start_date,
         table_end_date,
     )
-    overview_records_section = _overview_records_section(
+    overview_records_section = selectors.overview_records_section(
         overview_plot_df, overview_start_date, overview_end_date
     )
     magnets_section = _magnets_section(selected_assembly, selected_db)

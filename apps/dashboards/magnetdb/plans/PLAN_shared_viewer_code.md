@@ -1,7 +1,7 @@
 # Plan: packaging fixes, then shared viewer code (ROADMAP C11)
 
 **Status (2026-12-07): approved, with step 12 added; in progress.
-Steps 1–8 done. Next: step 9 (statistics pages).**
+Steps 1–9 done. Next: step 10 (final checks).**
 
 Related:
 - [REVIEW_readability_maintainability.md](../../../../REVIEW_readability_maintainability.md) §1 (copied
@@ -237,6 +237,8 @@ and 4 stay open.
    the page prefix (`[fv]`) instead of the file name.
 8. (2026-12-08) Empty figure, elapsed-time origin and CSV of the record pages:
    5 tests; no new difference. Defect 4 kept as it was.
+9. (2026-12-08) Overview-record query, columns and section, and assembly-history
+   columns: no new difference; the query returns the same 3,071 rows.
 
 **To resume.** The comparison scripts and the baseline are in
 `~/magnetdb-checks/shared_viewer_code/` (outside the repository). From this

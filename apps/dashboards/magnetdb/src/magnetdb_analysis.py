@@ -2331,6 +2331,36 @@ def get_operation_log_values(column, db_path=None):
         return conn.execute(query).df()[column].tolist()
 
 
+def load_overview_records(db_path=None):
+    """Load all overview_records rows, joined with their assembly and housing.
+
+    Parameters
+    ----------
+    db_path : str, optional
+        Path to the DuckDB database. Defaults to `DB_PATH`.
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        One row per overview record, with ``Overview Record``, ``Assembly``,
+        ``Housing``, ``Mode``, ``t0``, and ``Signal stats`` columns, most
+        recent ``t0`` first (NULLs last).
+    """
+    with duckdb.connect(db_path or DB_PATH, read_only=True) as conn:
+        return conn.execute("""
+            SELECT
+                filename AS "Overview Record",
+                assembly_name AS Assembly,
+                housing AS Housing,
+                mode AS Mode,
+                t0,
+                array_to_string(COALESCE(sources_signal_stats, []), ', ') AS "Signal stats"
+            FROM overview_records
+            WHERE merged_into IS NULL
+            ORDER BY t0 DESC NULLS LAST, filename
+        """).df()
+
+
 def load_assemblies_meta(db_path=None):
     """Load every assembly's name, housing, and commissioning window.
 

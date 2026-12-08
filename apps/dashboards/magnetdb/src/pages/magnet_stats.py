@@ -13,9 +13,7 @@ from experiment_links import (
     assembly_link,
     experiment_link,
     magnet_link,
-    overview_record_link,
     part_link,
-    signal_stats_links,
 )
 
 # --- 1. ENREGISTREMENT ET LAYOUT DASH ---
@@ -121,42 +119,6 @@ def load_data(db_path=None):
     return df
 
 
-def load_overview_records(db_path=None):
-    """Load all overview_records rows, joined with their assembly and housing.
-
-    Parameters
-    ----------
-    db_path : str, optional
-        Path to the DuckDB database. Defaults to :data:`db.DB_PATH`.
-
-    Returns
-    -------
-    :class:`~pandas.DataFrame`
-        One row per overview record, with ``Overview Record``, ``Assembly``,
-        ``Housing``, ``Mode``, ``t0``, and ``Stats`` columns, most recent
-        ``t0`` first (NULLs last).
-    """
-    db_path = db_path or db.DB_PATH
-    con = duckdb.connect(db_path, read_only=True)
-
-    df = con.execute("""
-            SELECT
-                filename AS "Overview Record",
-                assembly_name AS Assembly,
-                housing AS Housing,
-                mode AS Mode,
-                t0,
-                array_to_string(COALESCE(sources_signal_stats, []), ', ') AS "Signal stats"
-            FROM overview_records
-            WHERE merged_into IS NULL
-            ORDER BY t0 DESC NULLS LAST, filename
-        """).fetchdf()
-
-    con.close()
-
-    return df
-
-
 _TABLE_MARKDOWN_COLUMNS = {"Experiment", "Magnet", "Assembly"}
 _TABLE_NUMERIC_COLUMNS = {
     "Energy (kWh)",
@@ -180,80 +142,6 @@ def table_columns():
         for c in EXP_RUN_SCALARS_COLUMNS
         if c not in ("File", "ID")
     ]
-
-
-def overview_record_columns():
-    return [
-        (
-            {"name": c, "id": c, "presentation": "markdown"}
-            if c in ("Overview Record", "Assembly", "Signal stats")
-            else {"name": c, "id": c}
-        )
-        for c in ("Overview Record", "Assembly", "Housing", "Mode", "t0", "Signal stats")
-    ]
-
-
-def assembly_history_columns():
-    return [
-        (
-            {"name": c, "id": c, "presentation": "markdown"}
-            if c == "assembly_name"
-            else {"name": c, "id": c}
-        )
-        for c in (
-            "assembly_name",
-            "housing",
-            "status",
-            "commissioned_at",
-            "decommissioned_at",
-        )
-    ]
-
-
-def _overview_records_section(overview_df, start_date=None, end_date=None):
-    """Build the "Overview records" accordion content for a pre-filtered dataframe.
-
-    Parameters
-    ----------
-    overview_df : :class:`~pandas.DataFrame`
-        Rows from :func:`load_overview_records`, already filtered to the
-        page's current magnet selection.
-    start_date, end_date : str, optional
-        Inclusive ``t0`` date bounds (``"YYYY-MM-DD"``) from the section's
-        date-range picker. No date filtering when both are ``None``.
-
-    Returns
-    -------
-    :class:`~dash.html.Div` or :class:`dash.dash_table.DataTable`
-        A "no records" message if *overview_df* is empty, otherwise a
-        `DataTable` of its rows (linked into ``/overview-records``).
-    """
-    overview_df = selectors.filter_by_date_range(
-        overview_df, "t0", start_date, end_date
-    )
-
-    if overview_df.empty:
-        return html.Div(
-            i18n._("No overview records found for the current filters."),
-            style={"color": "#888", "fontStyle": "italic"},
-        )
-
-    table_df = overview_df.copy()
-    table_df["Overview Record"] = table_df.apply(overview_record_link, axis=1)
-    table_df["Signal stats"] = table_df.apply(signal_stats_links, axis=1)
-    table_df["Assembly"] = table_df.apply(assembly_link, axis=1)
-    table_df["t0"] = table_df["t0"].apply(i18n.format_date)
-
-    return DataTable(
-        columns=overview_record_columns(),
-        data=table_df.to_dict("records"),
-        page_size=10,
-        sort_action="native",
-        style_table={"overflowX": "auto"},
-        style_cell={"textAlign": "center", "padding": "6px"},
-        style_header={"fontWeight": "bold"},
-        style_data_conditional=selectors.missing_date_style("t0"),
-    )
 
 
 def _assembly_history_section(selected_magnet, history):
@@ -283,7 +171,7 @@ def _assembly_history_section(selected_magnet, history):
     ]
 
     return DataTable(
-        columns=assembly_history_columns(),
+        columns=selectors.assembly_history_columns(),
         data=history,
         page_size=10,
         sort_action="native",
@@ -655,7 +543,7 @@ def update_magnet_stats(
         selected_magnet, assembly_history
     )
 
-    overview_plot_df = load_overview_records(selected_db)
+    overview_plot_df = db.load_overview_records(selected_db)
     if selected_magnet and selected_magnet != selectors.ALL:
         assembly_names = [row["assembly_name"] for row in assembly_history]
         overview_plot_df = overview_plot_df[
@@ -668,7 +556,7 @@ def update_magnet_stats(
         overview_plot_df = overview_plot_df[
             overview_plot_df["Assembly"].isin(status_assembly_names)
         ]
-    overview_records_section = _overview_records_section(
+    overview_records_section = selectors.overview_records_section(
         overview_plot_df, overview_start_date, overview_end_date
     )
 

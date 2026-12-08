@@ -8,7 +8,14 @@ from natsort import natsorted
 
 import i18n
 import magnetdb_analysis as db
-from experiment_links import file_viewer_href, magnet_link, overview_record_href
+from experiment_links import (
+    assembly_link,
+    file_viewer_href,
+    magnet_link,
+    overview_record_href,
+    overview_record_link,
+    signal_stats_links,
+)
 
 ALL = "All"
 
@@ -1163,3 +1170,93 @@ def experiment_table(
         **table_kwargs,
     )
     return html.Div([file_check_legend(present_tags), table])
+
+
+def overview_record_columns():
+    """Columns of the overview-record tables.
+
+    Returns
+    -------
+    list of dict
+        ``columns`` of a :class:`dash.dash_table.DataTable`; the linked ones are
+        in markdown.
+    """
+    return [
+        (
+            {"name": c, "id": c, "presentation": "markdown"}
+            if c in ("Overview Record", "Assembly", "Signal stats")
+            else {"name": c, "id": c}
+        )
+        for c in ("Overview Record", "Assembly", "Housing", "Mode", "t0", "Signal stats")
+    ]
+
+
+def overview_records_section(overview_df, start_date=None, end_date=None):
+    """Build the "Overview records" accordion content for a pre-filtered dataframe.
+
+    Parameters
+    ----------
+    overview_df : :class:`~pandas.DataFrame`
+        Rows from :func:`magnetdb_analysis.load_overview_records`, already
+        filtered to the page's current selection.
+    start_date, end_date : str, optional
+        Inclusive ``t0`` date bounds (``"YYYY-MM-DD"``) from the section's
+        date-range picker. No date filtering when both are ``None``.
+
+    Returns
+    -------
+    :class:`~dash.html.Div` or :class:`dash.dash_table.DataTable`
+        A "no records" message if *overview_df* is empty, otherwise a
+        `DataTable` of its rows (linked into ``/overview-records``).
+    """
+    overview_df = filter_by_date_range(
+        overview_df, "t0", start_date, end_date
+    )
+
+    if overview_df.empty:
+        return html.Div(
+            i18n._("No overview records found for the current filters."),
+            style={"color": "#888", "fontStyle": "italic"},
+        )
+
+    table_df = overview_df.copy()
+    table_df["Overview Record"] = table_df.apply(overview_record_link, axis=1)
+    table_df["Signal stats"] = table_df.apply(signal_stats_links, axis=1)
+    table_df["Assembly"] = table_df.apply(assembly_link, axis=1)
+    table_df["t0"] = table_df["t0"].apply(i18n.format_date)
+
+    return DataTable(
+        columns=overview_record_columns(),
+        data=table_df.to_dict("records"),
+        page_size=10,
+        sort_action="native",
+        style_table={"overflowX": "auto"},
+        style_cell={"textAlign": "center", "padding": "6px"},
+        style_header={"fontWeight": "bold"},
+        style_data_conditional=missing_date_style("t0"),
+    )
+
+
+def assembly_history_columns():
+    """Columns of the assembly-history tables (Magnets and Parts pages).
+
+    Returns
+    -------
+    list of dict
+        ``columns`` of a :class:`dash.dash_table.DataTable`; the linked ones are
+        in markdown.
+    """
+    return [
+        (
+            {"name": c, "id": c, "presentation": "markdown"}
+            if c == "assembly_name"
+            else {"name": c, "id": c}
+        )
+        for c in (
+            "assembly_name",
+            "housing",
+            "status",
+            "commissioned_at",
+            "decommissioned_at",
+        )
+    ]
