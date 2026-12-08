@@ -108,6 +108,20 @@ def test_range_zoom_propagates_to_other_graphs(relayout):
     }
 
 
+@pytest.mark.parametrize(
+    "relayout, expected",
+    [
+        ({"xaxis.range[0]": 1, "xaxis.range[1]": 5, "yaxis.range[0]": 9}, {"xaxis.range": [1, 5]}),
+        ({"xaxis.range": [1, 5]}, {"xaxis.range": [1, 5]}),
+        ({"xaxis.autorange": True, "yaxis.autorange": True}, {"xaxis.autorange": True}),
+    ],
+)
+def test_shared_relayouts(relayout, expected):
+    """The other graphs report the x range they were given, not an older one."""
+    old = {"xaxis.range": [100, 200]}
+    assert vc.shared_relayouts(GRAPH_A, [relayout, old], GRAPHS) == [dash.no_update, expected]
+
+
 # ---------------------------------------------------------------------------
 # Cursors
 # ---------------------------------------------------------------------------

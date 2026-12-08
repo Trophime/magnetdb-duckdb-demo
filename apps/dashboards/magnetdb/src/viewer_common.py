@@ -139,6 +139,31 @@ def sync_zoom(triggered_id: dict | None, relayouts: list, graph_ids: list[dict])
     return patches
 
 
+def shared_relayouts(triggered_id: dict, relayouts: list, graph_ids: list[dict]) -> list:
+    """``relayoutData`` of every graph after :func:`sync_zoom`.
+
+    The browser reports a zoom for the graph the user acted on only. The others
+    must report it too: the CSV download reads the zoom of its own graph.
+
+    Parameters
+    ----------
+    triggered_id : dict
+        Id of the graph the user acted on.
+    relayouts : list
+        ``relayoutData`` of each graph.
+    graph_ids : list of dict
+        Id of each graph, in the same order.
+
+    Returns
+    -------
+    list
+        One dict per graph, ``no_update`` for the first one.
+    """
+    x_range = zoom_range(relayouts[graph_ids.index(triggered_id)])
+    shared = {"xaxis.autorange": True} if x_range is None else {"xaxis.range": x_range}
+    return [dash.no_update if graph_id == triggered_id else shared for graph_id in graph_ids]
+
+
 def _shapes_of(figure: dict | None) -> list[dict]:
     """Shapes drawn on a figure: cursors, and incident lines on the record pages."""
     return ((figure or {}).get("layout") or {}).get("shapes") or []
@@ -277,12 +302,14 @@ def register_zoom_cursor(graph_type: str, toggle_id: str, clear_id: str, x_axis_
 
     @dash.callback(
         Output(graphs, "figure", allow_duplicate=True),
+        Output(graphs, "relayoutData"),
         Input(graphs, "relayoutData"),
         State(graphs, "id"),
         prevent_initial_call=True,
     )
     def _sync_zoom(relayouts, graph_ids):
-        return sync_zoom(ctx.triggered_id, relayouts, graph_ids)
+        patches = sync_zoom(ctx.triggered_id, relayouts, graph_ids)
+        return patches, shared_relayouts(ctx.triggered_id, relayouts, graph_ids)
 
     @dash.callback(
         Output(graphs, "figure", allow_duplicate=True),
