@@ -1,7 +1,7 @@
 # Plan: packaging fixes, then shared viewer code (ROADMAP C11)
 
-**Status (2026-12-07): approved, with step 12 added; paused after step 4.
-Next: step 5 (zoom and cursors).**
+**Status (2026-12-07): approved, with step 12 added; in progress.
+Steps 1–5 done. Next: step 6 (filters and magnets table).**
 
 Related:
 - [REVIEW_readability_maintainability.md](../../../../REVIEW_readability_maintainability.md) §1 (copied
@@ -226,6 +226,9 @@ and 4 stay open.
    read-only); two runs are identical. 84 outputs are the error of defect 4.
 4. (2026-12-07) File viewer ids renamed: wiring, layouts and outputs identical
    apart from the names.
+5. (2026-12-08) Zoom and cursors in `viewer_common.py`: 28 tests; the only wiring
+   change is the expected one ("Clear cursors" of the 3 viewers), layouts and
+   outputs identical. The 5 pages lose about 860 lines.
 
 **To resume.** The comparison scripts and the baseline are in
 `~/magnetdb-checks/shared_viewer_code/` (outside the repository). From this

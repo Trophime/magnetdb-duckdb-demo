@@ -4,7 +4,6 @@ from dash import (
     ALL,
     Input,
     Output,
-    Patch,
     State,
     ctx,
     dcc,
@@ -13,13 +12,13 @@ from dash import (
 )
 from dash.exceptions import PreventUpdate
 from plotly import graph_objects as go
-from python_magnetrun.utils.timezone import local_to_utc_naive
 
 import dash_selectors as selectors
 import i18n
 import magnetdb_analysis as db
 import magnetdb_plot as plot
 import style_editor
+import viewer_common as viewer
 
 dash.register_page(
     __name__,
@@ -270,15 +269,8 @@ def update_file_stats(selected_file, selected_assembly, x_mode, all_relayout_dat
     # x-axis always resets to the full file.
     triggered_id = ctx.triggered_id
     x_range = None
-    if triggered_id not in ("sv-file", "sv-assembly", "sv-x-axis") and all_relayout_data:
-        for relayout in all_relayout_data:
-            if relayout:
-                if "xaxis.range[0]" in relayout:
-                    x_range = [relayout["xaxis.range[0]"], relayout["xaxis.range[1]"]]
-                    break
-                elif "xaxis.range" in relayout:
-                    x_range = [relayout["xaxis.range"][0], relayout["xaxis.range"][1]]
-                    break
+    if triggered_id not in ("sv-file", "sv-assembly", "sv-x-axis"):
+        x_range = viewer.first_zoom_range(all_relayout_data)
 
     if x_range is not None:
         if x_mode == "timestamp":
@@ -515,15 +507,8 @@ def update_outputs(
         maintain_zoom = True
 
     x_range = None
-    if maintain_zoom and all_relayout_data:
-        for relayout in all_relayout_data:
-            if relayout:
-                if "xaxis.range[0]" in relayout:
-                    x_range = [relayout["xaxis.range[0]"], relayout["xaxis.range[1]"]]
-                    break
-                elif "xaxis.range" in relayout:
-                    x_range = [relayout["xaxis.range"][0], relayout["xaxis.range"][1]]
-                    break
+    if maintain_zoom:
+        x_range = viewer.first_zoom_range(all_relayout_data)
 
     housing = selected_assembly.split("_")[0]
     mrun = db.load_mrun_object(selected_file, housing)
@@ -628,27 +613,13 @@ def download_group_csv(
 
     # Same zoom-range extraction as update_outputs, scoped to this group's own
     # graph (cross-graph zoom sync keeps them all equal anyway, see
-    # sync_zoom_stats below).
+    # viewer_common.sync_zoom).
     relayout_by_group = {
         graph_id["index"]: relayout
         for graph_id, relayout in zip(all_graph_ids, all_relayout_data)
     }
-    relayout = relayout_by_group.get(group_name)
-    x_range = None
-    if relayout:
-        if "xaxis.range[0]" in relayout:
-            x_range = [relayout["xaxis.range[0]"], relayout["xaxis.range[1]"]]
-        elif "xaxis.range" in relayout:
-            x_range = [relayout["xaxis.range"][0], relayout["xaxis.range"][1]]
-
-    analysis_range = x_range
-    if x_range is not None and selected_x == "timestamp":
-        # relayoutData holds the displayed local time; the "timestamp" column
-        # is stored as naive UTC, so the range needs converting back first.
-        analysis_range = [
-            local_to_utc_naive(pd.Timestamp(x_range[0]), "Europe/Paris"),
-            local_to_utc_naive(pd.Timestamp(x_range[1]), "Europe/Paris"),
-        ]
+    x_range = viewer.zoom_range(relayout_by_group.get(group_name))
+    analysis_range = viewer.to_utc_range(x_range, selected_x)
 
     if group_name not in mrun.MagnetData.list_groups():
         raise PreventUpdate
@@ -684,149 +655,12 @@ def download_group_csv(
     return dcc.send_data_frame(csv_df.to_csv, f"{selected_file}_{group_name}.csv", index=False)
 
 
-# Synchronisation du zoom entre tous les graphiques de la page
-@dash.callback(
-    Output({"type": "sv-dynamic-graph", "index": ALL}, "figure", allow_duplicate=True),
-    Input({"type": "sv-dynamic-graph", "index": ALL}, "relayoutData"),
-    State({"type": "sv-dynamic-graph", "index": ALL}, "id"),
-    prevent_initial_call=True,
+viewer.register_zoom_cursor(
+    graph_type="sv-dynamic-graph",
+    toggle_id="sv-sync-cursor-toggle",
+    clear_id="sv-clear-cursors-btn",
+    x_axis_id="sv-x-axis",
 )
-def sync_zoom_stats(relayout_data_list, graph_ids):
-    triggered_id = ctx.triggered_id
-    if not triggered_id:
-        raise PreventUpdate
-
-    trigger_index = graph_ids.index(triggered_id)
-    relayout_data = relayout_data_list[trigger_index]
-
-    if not relayout_data:
-        raise PreventUpdate
-
-    patches = []
-    x_min, x_max = None, None
-    autoscale = False
-
-    if "xaxis.range[0]" in relayout_data:
-        x_min = relayout_data["xaxis.range[0]"]
-        x_max = relayout_data["xaxis.range[1]"]
-    elif "xaxis.range" in relayout_data:
-        x_min = relayout_data["xaxis.range"][0]
-        x_max = relayout_data["xaxis.range"][1]
-    elif "xaxis.autorange" in relayout_data:
-        autoscale = True
-    else:
-        raise PreventUpdate
-
-    for g_id in graph_ids:
-        if g_id == triggered_id:
-            patches.append(dash.no_update)
-            continue
-
-        patched_fig = Patch()
-
-        if autoscale:
-            patched_fig["layout"]["xaxis"]["autorange"] = True
-        else:
-            patched_fig["layout"]["xaxis"]["range"] = [x_min, x_max]
-            patched_fig["layout"]["xaxis"]["autorange"] = False
-
-        patches.append(patched_fig)
-
-    return patches
-
-
-_CURSOR_LINE_STYLE = {"color": "#888888", "width": 1, "dash": "dot"}
-_CURSOR_MATCH_THRESHOLD = {"timestamp": 2.0, "t": 0.5}  # seconds
-
-
-def _cursor_line_shape(x):
-    return {
-        "type": "line",
-        "x0": x,
-        "x1": x,
-        "y0": 0,
-        "y1": 1,
-        "xref": "x",
-        "yref": "paper",
-        "line": _CURSOR_LINE_STYLE,
-    }
-
-
-def _cursor_x_distance(a, b, x_mode):
-    if x_mode == "timestamp":
-        return abs((pd.Timestamp(a) - pd.Timestamp(b)).total_seconds())
-    return abs(float(a) - float(b))
-
-
-# Epingler/retirer une ligne verticale (curseur) sur un ou tous les graphiques
-@dash.callback(
-    Output({"type": "sv-dynamic-graph", "index": ALL}, "figure", allow_duplicate=True),
-    Input({"type": "sv-dynamic-graph", "index": ALL}, "clickData"),
-    State({"type": "sv-dynamic-graph", "index": ALL}, "id"),
-    State({"type": "sv-dynamic-graph", "index": ALL}, "figure"),
-    State("sv-sync-cursor-toggle", "value"),
-    State("sv-x-axis", "value"),
-    prevent_initial_call=True,
-)
-def pin_cursor_stats(click_data_list, graph_ids, figures, sync_toggle, x_mode):
-    triggered_id = ctx.triggered_id
-    if not triggered_id:
-        raise PreventUpdate
-
-    trigger_index = graph_ids.index(triggered_id)
-    click_data = click_data_list[trigger_index]
-    if not click_data or not click_data.get("points"):
-        raise PreventUpdate
-    clicked_x = click_data["points"][0]["x"]
-
-    threshold = _CURSOR_MATCH_THRESHOLD.get(x_mode, _CURSOR_MATCH_THRESHOLD["t"])
-    current_shapes = (figures[trigger_index].get("layout") or {}).get("shapes") or []
-    match_idx = next(
-        (
-            i
-            for i, s in enumerate(current_shapes)
-            if _cursor_x_distance(s["x0"], clicked_x, x_mode) <= threshold
-        ),
-        None,
-    )
-    if match_idx is not None:
-        new_shapes = current_shapes[:match_idx] + current_shapes[match_idx + 1 :]
-    else:
-        new_shapes = current_shapes + [_cursor_line_shape(clicked_x)]
-
-    propagate = bool(sync_toggle)
-    patches = []
-    for g_id in graph_ids:
-        if g_id == triggered_id:
-            patched_fig = Patch()
-            patched_fig["layout"]["shapes"] = new_shapes
-            patches.append(patched_fig)
-            continue
-
-        if not propagate:
-            patches.append(dash.no_update)
-            continue
-
-        patched_fig = Patch()
-        patched_fig["layout"]["shapes"] = new_shapes
-        patches.append(patched_fig)
-
-    return patches
-
-
-@dash.callback(
-    Output({"type": "sv-dynamic-graph", "index": ALL}, "figure", allow_duplicate=True),
-    Input("sv-clear-cursors-btn", "n_clicks"),
-    State({"type": "sv-dynamic-graph", "index": ALL}, "id"),
-    prevent_initial_call=True,
-)
-def clear_cursors_stats(n_clicks, graph_ids):
-    patches = []
-    for _ in graph_ids:
-        patched_fig = Patch()
-        patched_fig["layout"]["shapes"] = []
-        patches.append(patched_fig)
-    return patches
 
 
 @dash.callback(

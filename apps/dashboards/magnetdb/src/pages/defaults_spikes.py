@@ -2,7 +2,7 @@ import os
 
 import dash
 import pandas as pd
-from dash import ALL, Input, Output, Patch, State, ctx, dcc, html
+from dash import ALL, Input, Output, State, ctx, dcc, html
 from dash.exceptions import PreventUpdate
 from plotly import graph_objects as go
 from python_magnetrun.utils.files import classify_pigbrother_file
@@ -14,6 +14,7 @@ import i18n
 import magnetdb_analysis as db
 import magnetdb_plot as plot
 import style_editor
+import viewer_common as viewer
 
 dash.register_page(
     __name__,
@@ -745,15 +746,8 @@ def update_graphs(
             "anchor elapsed time (t) — incidents and time window are not shown."
         )
 
-    if maintain_zoom and all_relayout_data:
-        for relayout in all_relayout_data:
-            if relayout:
-                if "xaxis.range[0]" in relayout:
-                    x_range = [relayout["xaxis.range[0]"], relayout["xaxis.range[1]"]]
-                    break
-                elif "xaxis.range" in relayout:
-                    x_range = [relayout["xaxis.range"][0], relayout["xaxis.range"][1]]
-                    break
+    if maintain_zoom:
+        x_range = viewer.first_zoom_range(all_relayout_data) or x_range
 
     mruns = {
         filename: db.load_mrun_object(filename, housing)
@@ -932,25 +926,13 @@ def download_group_csv_defaults_spikes(
     # Zoom-range extraction, scoped to this group's own graph. The incident/
     # window default range is deliberately not used here — an unzoomed
     # download exports this group's full checked data, not just the incident
-    # window (see sync_zoom_defaults_spikes below for the live zoom sync).
+    # window (see viewer_common.sync_zoom for the live zoom sync).
     relayout_by_group = {
         graph_id["index"]: relayout
         for graph_id, relayout in zip(all_graph_ids, all_relayout_data)
     }
-    relayout = relayout_by_group.get(group_name)
-    x_range = None
-    if relayout:
-        if "xaxis.range[0]" in relayout:
-            x_range = [relayout["xaxis.range[0]"], relayout["xaxis.range[1]"]]
-        elif "xaxis.range" in relayout:
-            x_range = [relayout["xaxis.range"][0], relayout["xaxis.range"][1]]
-
-    analysis_range = x_range
-    if x_range is not None and selected_x == "timestamp":
-        analysis_range = [
-            local_to_utc_naive(pd.Timestamp(x_range[0]), "Europe/Paris"),
-            local_to_utc_naive(pd.Timestamp(x_range[1]), "Europe/Paris"),
-        ]
+    x_range = viewer.zoom_range(relayout_by_group.get(group_name))
+    analysis_range = viewer.to_utc_range(x_range, selected_x)
 
     # Same y-axis unit as the graph's create_annotated_plot().
     _, target_unit = plot.annotated_axis_unit(files_data, group_name)
@@ -984,149 +966,12 @@ def download_group_csv_defaults_spikes(
     return dcc.send_data_frame(csv_df.to_csv, f"{group_name}.csv", index=False)
 
 
-# Live cross-graph zoom sync: propagates one plot's zoom/pan/autoscale to all
-# the others without rebuilding any figure (mirrors overview_records.py's
-# sync_zoom_overview).
-@dash.callback(
-    Output({"type": "ds-dynamic-graph", "index": ALL}, "figure", allow_duplicate=True),
-    Input({"type": "ds-dynamic-graph", "index": ALL}, "relayoutData"),
-    State({"type": "ds-dynamic-graph", "index": ALL}, "id"),
-    prevent_initial_call=True,
+viewer.register_zoom_cursor(
+    graph_type="ds-dynamic-graph",
+    toggle_id="ds-sync-cursor-toggle",
+    clear_id="ds-clear-cursors-btn",
+    x_axis_id="ds-x-axis",
 )
-def sync_zoom_defaults_spikes(relayout_data_list, graph_ids):
-    triggered_id = ctx.triggered_id
-    if not triggered_id:
-        raise PreventUpdate
-
-    trigger_index = graph_ids.index(triggered_id)
-    relayout_data = relayout_data_list[trigger_index]
-
-    if not relayout_data:
-        raise PreventUpdate
-
-    patches = []
-    x_min, x_max = None, None
-    autoscale = False
-
-    if "xaxis.range[0]" in relayout_data:
-        x_min = relayout_data["xaxis.range[0]"]
-        x_max = relayout_data["xaxis.range[1]"]
-    elif "xaxis.range" in relayout_data:
-        x_min = relayout_data["xaxis.range"][0]
-        x_max = relayout_data["xaxis.range"][1]
-    elif "xaxis.autorange" in relayout_data:
-        autoscale = True
-    else:
-        raise PreventUpdate
-
-    for g_id in graph_ids:
-        if g_id == triggered_id:
-            patches.append(dash.no_update)
-            continue
-
-        patched_fig = Patch()
-
-        if autoscale:
-            patched_fig["layout"]["xaxis"]["autorange"] = True
-        else:
-            patched_fig["layout"]["xaxis"]["range"] = [x_min, x_max]
-            patched_fig["layout"]["xaxis"]["autorange"] = False
-
-        patches.append(patched_fig)
-
-    return patches
-
-
-_CURSOR_LINE_STYLE = {"color": "#888888", "width": 1, "dash": "dot"}
-_CURSOR_MATCH_THRESHOLD = {"timestamp": 2.0, "t": 0.5}  # seconds
-
-
-def _cursor_line_shape(x):
-    return {
-        "type": "line", "x0": x, "x1": x, "y0": 0, "y1": 1,
-        "xref": "x", "yref": "paper", "line": _CURSOR_LINE_STYLE,
-    }
-
-
-def _cursor_x_distance(a, b, x_mode):
-    if x_mode == "timestamp":
-        return abs((pd.Timestamp(a) - pd.Timestamp(b)).total_seconds())
-    return abs(float(a) - float(b))
-
-
-# Pin/remove a cursor line on one or all graphs, mirroring
-# sync_zoom_defaults_spikes's pattern-matching id lookup.
-@dash.callback(
-    Output({"type": "ds-dynamic-graph", "index": ALL}, "figure", allow_duplicate=True),
-    Input({"type": "ds-dynamic-graph", "index": ALL}, "clickData"),
-    State({"type": "ds-dynamic-graph", "index": ALL}, "id"),
-    State({"type": "ds-dynamic-graph", "index": ALL}, "figure"),
-    State("ds-sync-cursor-toggle", "value"),
-    State("ds-x-axis", "value"),
-    prevent_initial_call=True,
-)
-def pin_cursor_defaults_spikes(click_data_list, graph_ids, figures, sync_toggle, x_mode):
-    triggered_id = ctx.triggered_id
-    if not triggered_id:
-        raise PreventUpdate
-
-    trigger_index = graph_ids.index(triggered_id)
-    click_data = click_data_list[trigger_index]
-    if not click_data or not click_data.get("points"):
-        raise PreventUpdate
-    clicked_x = click_data["points"][0]["x"]
-
-    threshold = _CURSOR_MATCH_THRESHOLD.get(x_mode, _CURSOR_MATCH_THRESHOLD["t"])
-    current_shapes = (figures[trigger_index].get("layout") or {}).get("shapes") or []
-    match_idx = next(
-        (
-            i for i, s in enumerate(current_shapes)
-            if s.get("name") != plot.INCIDENT_SHAPE_NAME
-            and _cursor_x_distance(s["x0"], clicked_x, x_mode) <= threshold
-        ),
-        None,
-    )
-    if match_idx is not None:
-        new_shapes = current_shapes[:match_idx] + current_shapes[match_idx + 1:]
-    else:
-        new_shapes = current_shapes + [_cursor_line_shape(clicked_x)]
-
-    propagate = bool(sync_toggle)
-    patches = []
-    for g_id in graph_ids:
-        if g_id == triggered_id:
-            patched_fig = Patch()
-            patched_fig["layout"]["shapes"] = new_shapes
-            patches.append(patched_fig)
-            continue
-
-        if not propagate:
-            patches.append(dash.no_update)
-            continue
-
-        patched_fig = Patch()
-        patched_fig["layout"]["shapes"] = new_shapes
-        patches.append(patched_fig)
-
-    return patches
-
-
-@dash.callback(
-    Output({"type": "ds-dynamic-graph", "index": ALL}, "figure", allow_duplicate=True),
-    Input("ds-clear-cursors-btn", "n_clicks"),
-    State({"type": "ds-dynamic-graph", "index": ALL}, "figure"),
-    prevent_initial_call=True,
-)
-def clear_cursors_defaults_spikes(n_clicks, figures):
-    patches = []
-    for figure in figures:
-        current_shapes = (figure.get("layout") or {}).get("shapes") or []
-        patched_fig = Patch()
-        patched_fig["layout"]["shapes"] = [
-            s for s in current_shapes if s.get("name") == plot.INCIDENT_SHAPE_NAME
-        ]
-        patches.append(patched_fig)
-    return patches
 
 
 def _style_context_fn(group_name, selected_record, selected_db, include_archive_value, group_entries):
