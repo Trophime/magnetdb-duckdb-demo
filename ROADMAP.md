@@ -34,7 +34,7 @@ Effort (relative, no calendar): S · M · L · XL · ? (not sizeable yet).
 |---|---|---|---|
 | [A](#a--data-pipeline-to_duckdb) | `to_duckdb` schema, CLI, compute pipelines | 27 | finish-and-deploy done (rebuild A21, checks A22, deployed 2026-11-23); `setup_simulation.py` done (A33); `export_inductance_matrix.py` done (A34); decide the M8 `TotalField` stats (A35) and A27 tolerances before or during testing; A32 and A26 now unblocked; code health: A31 first; A1, A28 and A29 done |
 | [B](#b--digital-twin--etl) | installations, run config, characteristics, Pupitre ETL, signatures, sessions | 18 steps | overview-record checks: step 4 done 2026-12-07, review the full run, then the dashboard (steps 5–8); approve the polarity plan; approve the flow-params phases; approve the D1 = a code and step R; field factors via magnettools after E1 |
-| [C](#c--dashboards-appsdashboardsmagnetdb) | Dash app | 13 | approve the live M8 viewer (C14), then the cryogenic group (C15); tester issues from F7; shared viewer code (C11) before C9 and C10 |
+| [C](#c--dashboards-appsdashboardsmagnetdb) | Dash app | 13 | approve the live M8 viewer (C14), then the cryogenic group (C15); tester issues from F7; shared viewer code (C11) done, C9 and C10 can start |
 | [D](#d--python_magnetrun) | data-access library | 20 | commit or drop the `cli.py` fix (D18); bump the pin to `d882a6d` (D19); approve D17; D2 parquet ready to execute |
 | [E](#e--python_magnetsetup--python_magnetgeo--python_magnetcooling) | setup / geometry / cooling libraries | 8 | three python_magnetsetup bugs fixed (E7); approve E1 (Supra) — unblocks A2, the M8 assemblies and their field factors; E6 lint and E8 on the same branch; check python_magnetdb's copy (E9) |
 | [F](#f--infrastructure-ci-packaging-deployment) | runner, apt depot, magnettools packaging, DB architecture, deployment | 10 | F7: testers (step 11); CAD / mesh toolchain for the numerical commissioning (F10); decide F5 (option F; simulation storage already decided, Q10); approve F1 → F2 → F3; write the F9 plan |
@@ -323,11 +323,11 @@ the schema plan's own step R (header resolution order) is listed as **R (header)
 | C5 | Table technology for trend columns (great_tables nanoplot vs DataTable+base64 vs ag-grid Enterprise) | [PLAN_m1_project_sort.md §3b](plans/PLAN_m1_project_sort.md) | 💡 decision open | ? | [Q6](#open-questions) |
 | C6 | M1-note dashboards: pigbrother `Champ_magn` in overview (13), fault annotations (26/30), commissioning (45), magnet_scipy comparison (46), energy balance (47) | [PLAN_m1_project_sort.md](plans/PLAN_m1_project_sort.md) | 💡 | M each | 45 → B step 5; 46 → B step 6 |
 | C7 | Comparison-page performance (`PERFORMANCE_PLAN.md`) | — | ❌ plan file removed; page in `pages_disabled/` | — | — |
-| C9 | Wide-format CSV download | [PLAN_csv_download.md](apps/dashboards/magnetdb/plans/PLAN_csv_download.md) | 📝 proposed 2026-11-03 | ? | best after **C11** (`download_group_csv` is copied in five pages) |
-| C10 | Hybrid viewer page | [PLAN_hybrid_viewer.md](apps/dashboards/magnetdb/plans/PLAN_hybrid_viewer.md) | 📝 drafted 2026-11-03 | ? | best after **C11** (else a fourth copy of the viewer page); relates to B step 1b (hybrid loading moved into python_magnetrun) and A26 (hybrid files in `operationaldata`, 2019–2024 year folders) |
-| C11 | Shared viewer code (zoom, CSV download, sensor menus) for the File / Operational / Stats viewers (66–86 % shared lines), then Overview / Defaults & Spikes, then the Magnet / Part / Assembly stats pages | [review §1](REVIEW_readability_maintainability.md) (plan to write) | 💡 | M | A31; before C9, C10 and the F7 tester issues; not in the first calcul18 image |
+| C9 | Wide-format CSV download | [PLAN_csv_download.md](apps/dashboards/magnetdb/plans/PLAN_csv_download.md) | 📝 proposed 2026-11-03 | ? | C11 done: the CSV is built in `viewer_common.py` (`sensor_csv`, `record_csv`) |
+| C10 | Hybrid viewer page | [PLAN_hybrid_viewer.md](apps/dashboards/magnetdb/plans/PLAN_hybrid_viewer.md) | 📝 drafted 2026-11-03 | ? | C11 done: use `viewer_common.py`; relates to B step 1b (hybrid loading moved into python_magnetrun) and A26 (hybrid files in `operationaldata`, 2019–2024 year folders) |
+| C11 | Code copied between the dashboard pages in shared modules (`viewer_common.py`: zoom, cursors, filters, sensor menus, figures, CSV; about 2,050 fewer lines), with three fixes: `I_BOB` from the selected database and in the CSV, CSV of a graph that followed a zoom | [PLAN_shared_viewer_code.md](apps/dashboards/magnetdb/plans/PLAN_shared_viewer_code.md) | ✅ 2026-12-08 | M | left: defects 3 (`MAGNETDB_DISPLAY_TZ` ignored in zoom ranges) and 4 (elapsed time crashes on some records) of the plan; not deployed on calcul18 |
 | C12 | One connection helper; page-level SQL (4 pages) moved into `magnetdb_analysis.py`; status lists shared with `to_duckdb/enums.py` | [review §3](REVIEW_readability_maintainability.md) (plan to write) | 💡 | M | **F5** decision (where shared queries live) |
-| C13 | Small fixes: declare `pint` / `scipy` / `natsort` in `pyproject.toml`, stale paths in UI hints and the default `DB_PATH`, dead code (`magnetdb_metrics.py`, `pages_disabled/`), French comments, docstrings of the viewer callbacks | [review, smaller items](REVIEW_readability_maintainability.md) (plan to write) | 💡 | S | — |
+| C13 | Small fixes: stale paths in UI hints and the default `DB_PATH`, dead code (`magnetdb_metrics.py`, `pages_disabled/`), French comments, docstrings of the viewer callbacks | [review, smaller items](REVIEW_readability_maintainability.md) (plan to write) | 💡 | S | `pint` / `scipy` / `natsort` declared 2026-12-07 (`f51decf`) |
 | C14 | Live M8 viewer: while an M8 session is open (EXPERIENCES_LOG `M8i` / `M8e`), poll SUPERVISION and HYBRIDE and plot sensors by category like the File viewer; local first | [PLAN_live_m8_viewer.md](plans/PLAN_live_m8_viewer.md) *(uncommitted)* | 📝 awaiting approval (7 questions, defaults given) | M | calcul18 in its own plan (Podman secret, read-only account, `mysql_scanner` in the image); first slice of C11 (`sensor_group_block`) |
 | C15 | "Cryogenic" group for M8 files in the File viewer, from the HYBRIDE MySQL DB over the file's time span | — (follow-up of C14) | 💡 user request 2026-11-23 | S | C14 (`live_sources.py`, `hybride-db-defs.json`); HYBRIDE timestamps are Paris local time; lag vs pupitre to measure; channel list ([Q16](#open-questions)) |
 
@@ -567,7 +567,7 @@ graph LR
     C1[C1 waterflow]
     C4[C4 stress links + stale]
     C6[C6 commissioning / scipy dashboards]
-    C11[C11 shared viewer code] --> C9[C9 wide CSV]
+    C11[C11 shared viewer code ✅] --> C9[C9 wide CSV]
     C11 --> C10[C10 hybrid viewer]
     C12[C12 DB access layer]
   end
@@ -643,7 +643,7 @@ marks the ones that unblock other work.
 5. B step 1, D1 = a code ([PLAN_pupitre_etl_spec.md](plans/PLAN_pupitre_etl_spec.md) step 9 and "D1 revision" files; text aligned with the wiring and rules naming 2026-11-07)
 6. A2 [PLAN_hoop_stress_part_names.md](to_duckdb/plans/PLAN_hoop_stress_part_names.md) (after E1; before the full hoop-stress run of A22 avoids running it twice)
 7. ~~A1~~ [PLAN_exp_stats_performance.md](to_duckdb/plans/PLAN_exp_stats_performance.md) — done 2026-12-07
-8. C9 [PLAN_csv_download.md](apps/dashboards/magnetdb/plans/PLAN_csv_download.md), C10 [PLAN_hybrid_viewer.md](apps/dashboards/magnetdb/plans/PLAN_hybrid_viewer.md) (after F7, best after C11)
+8. C9 [PLAN_csv_download.md](apps/dashboards/magnetdb/plans/PLAN_csv_download.md), C10 [PLAN_hybrid_viewer.md](apps/dashboards/magnetdb/plans/PLAN_hybrid_viewer.md) (after F7; C11 done)
 9. A19 [PLAN_magnet_incidents_plot.md](to_duckdb/plans/PLAN_magnet_incidents_plot.md), A20 [PLAN_archive_magnet_hybrid_runlog.md](to_duckdb/plans/PLAN_archive_magnet_hybrid_runlog.md)
 10. A3 [PLAN_incident_tracking.md](to_duckdb/plans/PLAN_incident_tracking.md) and A4 [PLAN_part_delete.md](to_duckdb/plans/PLAN_part_delete.md)
 11. A5 [PLAN_jc_table.md](plans/PLAN_jc_table.md)
@@ -823,7 +823,7 @@ Then, as before:
    new modules of `crud/` and `commands/` (A29, done).
 7. **Track B in parallel:** the D1 = a code; step R, S1 execution choices;
    2b and 2c as access allows (file-check rules done, kept across rebuilds by A25).
-   A26 (hybrid files in `operationaldata`), then C10 (after C11).
+   A26 (hybrid files in `operationaldata`), then C10 (C11 done).
 8. **Library storage:** D2 → D3, coordinated with B step 7's rustfs need.
 9. **Dashboards that follow the data:** C4 after A11 #1; C1 after E3;
    C6 after B steps 5–6; tester issues from F7.
@@ -932,6 +932,7 @@ Every plan and notes file in the workspace, mapped to its track.
 | [PLAN_field_style_overrides.md](apps/dashboards/magnetdb/plans/PLAN_field_style_overrides.md) | C ✅ |
 | [PLAN_group_order.md](apps/dashboards/magnetdb/plans/PLAN_group_order.md) | C ✅ |
 | [PLAN_hybrid_viewer.md](apps/dashboards/magnetdb/plans/PLAN_hybrid_viewer.md) | C10 📝 |
+| [PLAN_shared_viewer_code.md](apps/dashboards/magnetdb/plans/PLAN_shared_viewer_code.md) | C11 ✅ (2026-12-08) |
 | [PLAN_loading_spinner_scope.md](apps/dashboards/magnetdb/plans/PLAN_loading_spinner_scope.md) | C ✅ |
 | [PLAN_magnet_stats_year_filter.md](apps/dashboards/magnetdb/plans/PLAN_magnet_stats_year_filter.md) | C3 ⏸ |
 | [PLAN_operational_viewer.md](apps/dashboards/magnetdb/plans/PLAN_operational_viewer.md) | C ✅ (2026-11-04) |

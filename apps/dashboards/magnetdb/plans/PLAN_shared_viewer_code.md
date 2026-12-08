@@ -1,8 +1,6 @@
 # Plan: packaging fixes, then shared viewer code (ROADMAP C11)
 
-**Status (2026-12-07): approved, with step 12 added; in progress.
-Steps 1–9 done, and the automatic checks of step 10. Next: the user's browser
-check, then steps 11 and 12.**
+**Status (2026-12-08): done. Defects 3 and 4 stay open.**
 
 Related:
 - [REVIEW_readability_maintainability.md](../../../../REVIEW_readability_maintainability.md) §1 (copied
@@ -188,8 +186,8 @@ listed above.
 
 ## Defects found
 
-Steps 1–11 keep them as they are. Step 12 fixes defects 1 and 2; defects 3
-to 5 stay open.
+Steps 1–11 keep them as they are. Step 12 fixes defects 1 and 2, and 5 (added
+by the user on 2026-12-08); defects 3 and 4 stay open.
 
 1. **`I_BOB` uses the default database.** `file_viewer.py` calls
    `assembly_has_supra` and `get_hybrid_khz_source` without the selected
@@ -245,26 +243,19 @@ to 5 stay open.
    5 tests; no new difference. Defect 4 kept as it was.
 9. (2026-12-08) Overview-record query, columns and section, and assembly-history
    columns: no new difference; the query returns the same 3,071 rows.
-10. (2026-12-08) Automatic checks done, **the user's browser check is left**:
-    - 310 tests pass; `ruff check .`: 43 findings (63 before), none in
+10. (2026-12-08) Automatic checks, then the user's browser check:
+    - 310 tests passed; `ruff check .`: 43 findings (63 before), none in
       `viewer_common.py`; the same 202 translatable messages;
     - the version of `af2585c` and the new one driven side by side in headless
       Chrome on the 5 pages and on an M8 file with `I_BOB`: same curves, zoom
       sync, cursors and zoom kept after a new sensor, no browser or server error,
       12 CSV files identical byte for byte;
     - about 2,050 fewer lines in `src/`.
-
-**To resume.** The comparison scripts and the baseline are in
-`~/magnetdb-checks/shared_viewer_code/` (outside the repository). From this
-dashboard's folder, with `K` that folder, `DB` the same database and `OUT` a
-temporary folder (a run takes about 4 minutes):
-
-```bash
-PY=../../../.venv/bin/python
-$PY $K/dump.py src $OUT/new $DB tests
-$PY $K/layouts.py src $OUT/layout.json $DB
-$PY $K/cmp.py $K/base1 $OUT/new $K/layout0.json $OUT/layout.json
-```
-
-Expected: 0 wiring pages differing (step 5: only "Clear cursors" of the 3
-viewers), layouts equal, 0 outputs differing.
+11. (2026-12-08) ROADMAP, C14 plan and this file.
+12. (2026-12-08) Defects 1, 2 and 5 fixed, after the user's browser check:
+    `41230db`, `4ffbeeb`, `dd7f11f`, with a test that failed before each fix.
+    Of the 1,939 outputs, only the 5 CSV files with `I_BOB` checked differ; the
+    wiring differs by the selected database (File viewer) and by the zoom that
+    the graphs now share. In Chrome, on the 5 pages and an M8 file: the CSV of
+    every graph matches the zoom shown, after a zoom or a reset made on another
+    graph. 317 tests pass.
