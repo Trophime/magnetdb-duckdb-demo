@@ -35,7 +35,7 @@ Effort (relative, no calendar): S · M · L · XL · ? (not sizeable yet).
 | [A](#a--data-pipeline-to_duckdb) | `to_duckdb` schema, CLI, compute pipelines | 27 | finish-and-deploy done (rebuild A21, checks A22, deployed 2026-11-23); `setup_simulation.py` done (A33); `export_inductance_matrix.py` done (A34); decide the M8 `TotalField` stats (A35) and A27 tolerances before or during testing; A32 and A26 now unblocked; code health: A31 first; A1, A28 and A29 done |
 | [B](#b--digital-twin--etl) | installations, run config, characteristics, Pupitre ETL, signatures, sessions | 18 steps | overview-record checks: step 4 done 2026-12-07, review the full run, then the dashboard (steps 5–8); approve the polarity plan; approve the flow-params phases; approve the D1 = a code and step R; field factors via magnettools after E1 |
 | [C](#c--dashboards-appsdashboardsmagnetdb) | Dash app | 13 | approve the live M8 viewer (C14), then the cryogenic group (C15); tester issues from F7; shared viewer code (C11) done, C9 and C10 can start |
-| [D](#d--python_magnetrun) | data-access library | 20 | commit or drop the `cli.py` fix (D18); bump the pin to `d882a6d` (D19); approve D17; D2 parquet ready to execute |
+| [D](#d--python_magnetrun) | data-access library | 20 | commit or drop the `cli.py` fix (D18); bump the pin to `d882a6d` (D19); approve D17; D2: approve the shared units table, then decide on the Parquet copies |
 | [E](#e--python_magnetsetup--python_magnetgeo--python_magnetcooling) | setup / geometry / cooling libraries | 8 | three python_magnetsetup bugs fixed (E7); approve E1 (Supra) — unblocks A2, the M8 assemblies and their field factors; E6 lint and E8 on the same branch; check python_magnetdb's copy (E9) |
 | [F](#f--infrastructure-ci-packaging-deployment) | runner, apt depot, magnettools packaging, DB architecture, deployment | 10 | F7: testers (step 11); CAD / mesh toolchain for the numerical commissioning (F10); decide F5 (option F; simulation storage already decided, Q10); approve F1 → F2 → F3; write the F9 plan |
 | [G](#g--external-integrations--research) | external DBs/APIs, research items | 10 | mostly blocked on external input |
@@ -407,7 +407,7 @@ Only open and recent streams are listed here. Completed history lives in
 | ID | Item | Plan | Status | Effort | Depends on / blocker |
 |---|---|---|---|---|---|
 | D1 | TDMS polars export benchmark spike | [tdms-polars-benchmark.plan.md](python_magnetrun/prompts/tdms-polars-benchmark.plan.md) | 🔄 — the superproject pins branch `housing-config-versions`, which contains `spike/tdms-polars-benchmark` (merge `a77f37c`; see Q1) | S | — |
-| D2 | Parquet save/load with rich metadata (Stream 4.7, Phases 1–7) | [parquet-save-load.plan.md](python_magnetrun/prompts/parquet-save-load.plan.md) | 📝 fully designed (D1–D8), all ⏳ | M (~3 d) | — |
+| D2 | Fast loading of pigbrother files, then Parquet copies of the decoded data (Signal Stats first), used by the dashboard when up to date | [parquet-save-load.plan.md](python_magnetrun/prompts/parquet-save-load.plan.md) | 🔄 stage 1 done 2026-12-08 (a 3.5 h Signal Stats file loads in 1.7 s instead of 30 s); units table to approve; stage 2 (Parquet) to decide | M | stage 2: who reads the copies (disk of calcul18 or rustfs, D3) |
 | D3 | Curated Parquet input + S3-backed file access | [curated-parquet-s3.plan.md](python_magnetrun/prompts/curated-parquet-s3.plan.md) | 💡 discussion notes | M | D2; rustfs instance (shared with B step 7) |
 | D4 | Phase 2D side-by-side comparison (`plot_comparison(list[DataLoader])`) | [ROADMAP §2D](python_magnetrun/prompts/ROADMAP.md) | 💡 unblocked | M | — |
 | D5 | Cross-domain comparison Phases D–G + 3.7 pattern entries in `*-defs.json` | `cross-domain-comparison.prompt.md`, [ROADMAP §4.2](python_magnetrun/prompts/ROADMAP.md) | 💡 (`ComparisonSession` not started) | L | D6 |
@@ -651,7 +651,7 @@ marks the ones that unblock other work.
 13. E2 [PLAN_supra_detail_levels.md](python_magnetsetup/PLAN_supra_detail_levels.md) (after E1)
 14. F2, F3, F4 Phase 1 (after F1)
 15. C1 [PLAN_waterflow_dashboard.md](plans/PLAN_waterflow_dashboard.md)
-16. D2 [parquet-save-load.plan.md](python_magnetrun/prompts/parquet-save-load.plan.md) — design is complete
+16. D2 [parquet-save-load.plan.md](python_magnetrun/prompts/parquet-save-load.plan.md) — stage 1 done, stage 2 to decide
 17. A26 — [PLAN_m8_overview_records.md](plans/PLAN_m8_overview_records.md) part C, to revise (F7 is deployed)
 18. D17 — last lint findings in python_magnetrun (two one-line changes; no plan file)
 19. C14 [PLAN_live_m8_viewer.md](plans/PLAN_live_m8_viewer.md) — live M8 viewer; also builds the MySQL access that C15 and A36 reuse
@@ -951,7 +951,7 @@ Every plan and notes file in the workspace, mapped to its track.
 | [TODOs.md](python_magnetcooling/TODOs.md) | E3 💡 |
 | **python_magnetrun/** — open | |
 | [prompts/tdms-polars-benchmark.plan.md](python_magnetrun/prompts/tdms-polars-benchmark.plan.md) | D1 🔄 |
-| [prompts/parquet-save-load.plan.md](python_magnetrun/prompts/parquet-save-load.plan.md) | D2 📝 |
+| [prompts/parquet-save-load.plan.md](python_magnetrun/prompts/parquet-save-load.plan.md) | D2 🔄 stage 1 done |
 | [prompts/curated-parquet-s3.plan.md](python_magnetrun/prompts/curated-parquet-s3.plan.md) | D3 💡 |
 | [prompts/hybriddata-timestamp-plan.md](python_magnetrun/prompts/hybriddata-timestamp-plan.md) | D6 ❓ |
 | [prompts/snake-case-migration.plan.md](python_magnetrun/prompts/snake-case-migration.plan.md) | D7 📝 |
