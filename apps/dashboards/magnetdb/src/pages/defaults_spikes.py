@@ -323,76 +323,13 @@ def layout(assembly=None, record=None, incident=None, **kwargs):
     )
 
 
-@dash.callback(
-    Output("ds-housing-filter", "options"),
-    Output("ds-year-filter", "options"),
-    Output("ds-status-filter", "options"),
-    Input("dd-database", "value"),
+viewer.register_assembly_filters(
+    housing_id="ds-housing-filter",
+    year_id="ds-year-filter",
+    status_id="ds-status-filter",
+    assembly_id="ds-assembly-filter",
+    magnets_table_id="ds-magnets-table",
 )
-def update_filter_options(selected_db):
-    if not selected_db:
-        return [selectors.ALL], [selectors.ALL], [selectors.ALL]
-
-    housing_options = [selectors.ALL] + db.get_housings(selected_db)
-
-    assemblies_meta = db.load_assemblies_meta(selected_db)
-    year_options = selectors.year_options(db.assemblies_year_range(assemblies_meta))
-
-    status_options = [selectors.ALL] + db.get_distinct_statuses("assemblies")
-
-    return housing_options, year_options, status_options
-
-
-@dash.callback(
-    Output("ds-assembly-filter", "options"),
-    Output("ds-assembly-filter", "value"),
-    Input("dd-database", "value"),
-    Input("ds-housing-filter", "value"),
-    Input("ds-year-filter", "value"),
-    Input("ds-status-filter", "value"),
-    State("ds-assembly-filter", "value"),
-)
-def update_assembly_options(selected_db, selected_housing, selected_year, selected_status, current_assembly):
-    if not selected_db:
-        return [], None
-
-    all_assemblies = selectors.newest_first(db.get_all_assemblies(selected_db))
-
-    assemblies_in_year = None
-    if selected_year and selected_year != selectors.ALL:
-        assemblies_meta = db.load_assemblies_meta(selected_db)
-        assemblies_in_year = db.assemblies_active_in_year(assemblies_meta, int(selected_year))
-
-    assemblies_with_status = (
-        db.get_names_with_status("assemblies", selected_status, selected_db)
-        if selected_status and selected_status != selectors.ALL
-        else None
-    )
-
-    assemblies = [
-        a
-        for a in all_assemblies
-        if (
-            not selected_housing
-            or selected_housing == selectors.ALL
-            or a.startswith(f"{selected_housing}_")
-        )
-        and (assemblies_in_year is None or a in assemblies_in_year)
-        and (assemblies_with_status is None or a in assemblies_with_status)
-    ]
-
-    if current_assembly in assemblies:
-        return assemblies, dash.no_update
-    return assemblies, (assemblies[0] if assemblies else None)
-
-
-@dash.callback(
-    Output("ds-magnets-table", "children"),
-    Input("ds-assembly-filter", "value"),
-    Input("dd-database", "value"),
-)
-def update_magnets_table(selected_assembly, selected_db):
-    return selectors.magnets_table_section(selected_assembly, selected_db)
 
 
 @dash.callback(

@@ -13,6 +13,7 @@ dash.Dash(__name__, use_pages=True, pages_folder="")
 
 import dash_selectors as selectors  # noqa: E402
 import magnetdb_analysis as db  # noqa: E402
+import viewer_common  # noqa: E402
 from pages import operational_viewer as opv  # noqa: E402
 
 
@@ -81,8 +82,5 @@ def test_file_dropdown_follows_type_selector(op_db, types, expected):
 
 
 def test_assembly_dropdown_housing_filter(op_db):
-    options, value = opv.update_assembly_dropdown(
-        op_db, "M9", selectors.ALL, selectors.ALL, None
-    )
-    assert options == ["M9_A250401_00"]
-    assert value == "M9_A250401_00"
+    assemblies = viewer_common.filter_assemblies(op_db, "M9", selectors.ALL, selectors.ALL)
+    assert assemblies == ["M9_A250401_00"]

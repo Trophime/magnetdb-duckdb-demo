@@ -10,6 +10,7 @@ from dash.exceptions import PreventUpdate
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+import magnetdb_analysis as db  # noqa: E402
 import magnetdb_plot as plot  # noqa: E402
 import viewer_common as vc  # noqa: E402
 
@@ -164,3 +165,45 @@ def test_clear_cursors_of_a_graph_without_figure():
 def test_click_without_point_is_ignored(click):
     with pytest.raises(PreventUpdate):
         vc.pin_cursor(GRAPH_A, [click, None], GRAPHS, [{}, {}], False, "t")
+
+
+# ---------------------------------------------------------------------------
+# Assembly filters
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def assemblies(monkeypatch):
+    """Three assemblies: one per housing in 2024, and an older one on M9."""
+    active = {2023: {"M9_A230101_00"}, 2024: {"M9_A240101_00", "M10_A240301_00"}}
+    monkeypatch.setattr(
+        db, "get_all_assemblies", lambda _db: ["M10_A240301_00", "M9_A230101_00", "M9_A240101_00"]
+    )
+    monkeypatch.setattr(db, "load_assemblies_meta", lambda _db: "meta")
+    monkeypatch.setattr(db, "assemblies_active_in_year", lambda _meta, year: active.get(year, set()))
+    monkeypatch.setattr(
+        db, "get_names_with_status", lambda _table, status, _db: {"M9_A240101_00"} if status == "in_operation" else set()
+    )
+
+
+@pytest.mark.parametrize(
+    "housing, year, status, expected",
+    [
+        ("All", "All", "All", {"M10_A240301_00", "M9_A230101_00", "M9_A240101_00"}),
+        (None, None, None, {"M10_A240301_00", "M9_A230101_00", "M9_A240101_00"}),
+        ("M9", "All", "All", {"M9_A230101_00", "M9_A240101_00"}),
+        ("M1", "All", "All", set()),  # not a prefix of M10
+        ("All", "2024", "All", {"M10_A240301_00", "M9_A240101_00"}),
+        ("All", 2023, "All", {"M9_A230101_00"}),
+        ("All", "All", "in_operation", {"M9_A240101_00"}),
+        ("M10", "2024", "in_operation", set()),
+    ],
+)
+def test_filter_assemblies(assemblies, housing, year, status, expected):
+    result = vc.filter_assemblies("db", housing, year, status)
+    assert set(result) == expected
+    assert len(result) == len(expected)
+
+
+def test_filter_assemblies_lists_the_newest_first(assemblies):
+    assert vc.filter_assemblies("db", "M9", "All", "All") == ["M9_A240101_00", "M9_A230101_00"]

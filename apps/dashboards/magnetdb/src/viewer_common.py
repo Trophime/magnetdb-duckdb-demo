@@ -11,6 +11,8 @@ from dash import ALL, Input, Output, Patch, State, ctx
 from dash.exceptions import PreventUpdate
 from python_magnetrun.utils.timezone import local_to_utc_naive
 
+import dash_selectors as selectors
+import magnetdb_analysis as db
 import magnetdb_plot as plot
 
 # ---------------------------------------------------------------------------
@@ -299,3 +301,101 @@ def register_zoom_cursor(graph_type: str, toggle_id: str, clear_id: str, x_axis_
     )
     def _clear_cursors(_n_clicks, figures):
         return clear_cursors(figures)
+
+
+# ---------------------------------------------------------------------------
+# Assembly filters
+# ---------------------------------------------------------------------------
+
+
+def filter_assemblies(
+    db_path: str, housing: str | None, year: str | int | None, status: str | None
+) -> list[str]:
+    """Assemblies that match the filters of a page, newest first.
+
+    Parameters
+    ----------
+    db_path : str
+        Selected database.
+    housing, year, status : str or None
+        Filter values; ``None`` and ``dash_selectors.ALL`` mean no filter.
+
+    Returns
+    -------
+    list of str
+        Assembly names.
+    """
+    in_year = with_status = None
+    if year and year != selectors.ALL:
+        in_year = db.assemblies_active_in_year(db.load_assemblies_meta(db_path), int(year))
+    if status and status != selectors.ALL:
+        with_status = db.get_names_with_status("assemblies", status, db_path)
+    any_housing = not housing or housing == selectors.ALL
+    return [
+        a
+        for a in selectors.newest_first(db.get_all_assemblies(db_path))
+        if (any_housing or a.startswith(f"{housing}_"))
+        and (in_year is None or a in in_year)
+        and (with_status is None or a in with_status)
+    ]
+
+
+def register_assembly_filters(
+    housing_id: str, year_id: str, status_id: str, assembly_id: str, magnets_table_id: str
+) -> None:
+    """Create the callbacks of the assembly filters and of the magnets table.
+
+    Parameters
+    ----------
+    housing_id, year_id, status_id : str
+        Ids of the filters.
+    assembly_id : str
+        Id of the assembly selector.
+    magnets_table_id : str
+        Id of the container of the magnets table.
+
+    Returns
+    -------
+    None
+    """
+
+    @dash.callback(
+        Output(housing_id, "options"),
+        Output(year_id, "options"),
+        Output(status_id, "options"),
+        Input("dd-database", "value"),
+    )
+    def _update_filter_options(selected_db):
+        if not selected_db:
+            return [selectors.ALL], [selectors.ALL], [selectors.ALL]
+        assemblies_meta = db.load_assemblies_meta(selected_db)
+        return (
+            [selectors.ALL] + db.get_housings(selected_db),
+            selectors.year_options(db.assemblies_year_range(assemblies_meta)),
+            [selectors.ALL] + db.get_distinct_statuses("assemblies"),
+        )
+
+    @dash.callback(
+        Output(assembly_id, "options"),
+        Output(assembly_id, "value"),
+        Input("dd-database", "value"),
+        Input(housing_id, "value"),
+        Input(year_id, "value"),
+        Input(status_id, "value"),
+        State(assembly_id, "value"),
+    )
+    def _update_assemblies(selected_db, housing, year, status, current_assembly):
+        if not selected_db:
+            return [], None
+        assemblies = filter_assemblies(selected_db, housing, year, status)
+        if current_assembly in assemblies:
+            return assemblies, dash.no_update
+        return assemblies, (assemblies[0] if assemblies else None)
+
+    @dash.callback(
+        Output(magnets_table_id, "children"),
+        Input(assembly_id, "value"),
+        Input("dd-database", "value"),
+    )
+    def _update_magnets_table(selected_assembly, selected_db):
+        return selectors.magnets_table_section(selected_assembly, selected_db)

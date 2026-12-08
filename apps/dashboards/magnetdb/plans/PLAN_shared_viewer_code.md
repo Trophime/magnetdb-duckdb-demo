@@ -1,7 +1,7 @@
 # Plan: packaging fixes, then shared viewer code (ROADMAP C11)
 
 **Status (2026-12-07): approved, with step 12 added; in progress.
-Steps 1–5 done. Next: step 6 (filters and magnets table).**
+Steps 1–6 done. Next: step 7 (sensor menus, figures, CSV).**
 
 Related:
 - [REVIEW_readability_maintainability.md](../../../../REVIEW_readability_maintainability.md) §1 (copied
@@ -229,6 +229,7 @@ and 4 stay open.
 5. (2026-12-08) Zoom and cursors in `viewer_common.py`: 28 tests; the only wiring
    change is the expected one ("Clear cursors" of the 3 viewers), layouts and
    outputs identical. The 5 pages lose about 860 lines.
+6. (2026-12-08) Filters and magnets table: 9 tests; no new difference.
 
 **To resume.** The comparison scripts and the baseline are in
 `~/magnetdb-checks/shared_viewer_code/` (outside the repository). From this
