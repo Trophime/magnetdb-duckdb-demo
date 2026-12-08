@@ -7,6 +7,7 @@ by each page, create the callbacks that use them.
 
 import dash
 import pandas as pd
+import pint
 from dash import ALL, Input, Output, Patch, State, ctx, dcc, html
 from dash.exceptions import PreventUpdate
 from plotly import graph_objects as go
@@ -541,6 +542,7 @@ def sensor_group_block(
 # the same group (e.g. "teb") has its own data, style and trace.
 _SUPERVISION = "supervision:"
 _HYBRID = "hybrid:"
+_I_BOB = f"{_HYBRID}I_BOB"
 _HYBRID_GROUP = "Courants_Alimentations"
 
 
@@ -652,7 +654,7 @@ def sensor_menus(
             and db.assembly_has_supra(selected_assembly, db_path)
             and db.get_hybrid_khz_source(housing, selected_file, db_path)
         ):
-            options.append({"label": "I_BOB [Hybrid] (I [A])", "value": f"{_HYBRID}I_BOB"})
+            options.append({"label": "I_BOB [Hybrid] (I [A])", "value": _I_BOB})
 
         values = checked.get(group_name, [])
         values = values + [s for s in auto_checked if s in sensors and s not in values]
@@ -672,25 +674,16 @@ def sensor_menus(
     return blocks
 
 
-def _hybrid_figure(
-    mrun, selected_file, selected_assembly, group_name, plot_args, db_path
-) -> go.Figure | None:
-    """Curve of ``I_BOB``, ``None`` without Hybrid data for this file."""
+def _hybrid_frame(mrun, selected_file, selected_assembly, group_name, db_path) -> pd.DataFrame | None:
+    """``I_BOB`` [A] on the timestamps of the file, ``None`` without Hybrid data."""
     housing = selected_assembly.split("_")[0]
     source = db.get_hybrid_khz_source(housing, selected_file, db_path)
     if not source:
         return None
     start, end = mrun.MagnetData.get_time_range()
     hourly = db.load_hybrid_supra_current(source, housing, selected_assembly, start, end)
-    # on the timestamps of the pupitre file: nominally 1 Hz too, but not a
-    # perfectly regular grid
-    df = db.align_hybrid_to_pupitre(db.group_data_pandas(mrun, group_name), hourly)
-    fig = plot.create_plot(
-        df, y_cols=[f"{_HYBRID}I_BOB"], filename="Hybrid", mrun=None, group_name=group_name, **plot_args
-    )
-    for trace in fig.data:
-        trace.name = "I_BOB [Hybrid]"
-    return fig
+    # the pupitre file is nominally at 1 Hz too, but not on a perfectly regular grid
+    return db.align_hybrid_to_pupitre(db.group_data_pandas(mrun, group_name), hourly)
 
 
 def _group_figure(
@@ -720,10 +713,13 @@ def _group_figure(
             trace.name = f"{trace.name.removeprefix(_SUPERVISION)} [SUPERVISION]"
         figures.append(fig)
     if hybrid and hybrid_values and group_name == _HYBRID_GROUP:
-        fig = _hybrid_figure(
-            mrun, selected_file, selected_assembly, group_name, plot_args, db_path
-        )
-        if fig is not None:
+        df = _hybrid_frame(mrun, selected_file, selected_assembly, group_name, db_path)
+        if df is not None:
+            fig = plot.create_plot(
+                df, y_cols=[_I_BOB], filename="Hybrid", mrun=None, group_name=group_name, **plot_args
+            )
+            for trace in fig.data:
+                trace.name = "I_BOB [Hybrid]"
             figures.append(fig)
 
     if not figures:
@@ -736,11 +732,14 @@ def _group_figure(
 def sensor_csv(
     mrun,
     selected_file: str,
+    selected_assembly: str,
     group_name: str,
     values: list[str],
     x_col: str,
     x_range: list | None,
     supervision: bool,
+    hybrid: bool,
+    db_path: str | None = None,
 ) -> pd.DataFrame | None:
     """Data of the checked sensors of a group, one row per sample and sensor.
 
@@ -748,8 +747,8 @@ def sensor_csv(
     ----------
     mrun : python_magnetrun.MagnetRun.MagnetRun
         The loaded file.
-    selected_file : str
-        File name.
+    selected_file, selected_assembly : str
+        File name and assembly.
     group_name : str
         Sensor group.
     values : list of str
@@ -760,6 +759,10 @@ def sensor_csv(
         Range to keep, from :func:`to_utc_range`.
     supervision : bool
         Include the checked SUPERVISION fields.
+    hybrid : bool
+        Include ``I_BOB`` if checked.
+    db_path : str, optional
+        Selected database, for *hybrid*.
 
     Returns
     -------
@@ -767,7 +770,7 @@ def sensor_csv(
         Columns *x_col*, ``file``, ``sensor`` and the value with its unit, the
         one of the graph; ``None`` when there is nothing to export.
     """
-    sensors, supervision_values, _hybrid_values = _split_sources(values)
+    sensors, supervision_values, hybrid_values = _split_sources(values)
     frames = []
     target_unit = None
 
@@ -805,6 +808,18 @@ def sensor_csv(
                 for value in supervision_values
                 if value in df.columns
             ]
+
+    if hybrid and hybrid_values and group_name == _HYBRID_GROUP:
+        df = _hybrid_frame(mrun, selected_file, selected_assembly, group_name, db_path)
+        if df is not None:
+            if not frames:
+                target_unit = pint.Unit("ampere")
+            df = db.filter_by_x_range(df, x_col, x_range)
+            frames.append(
+                pd.DataFrame(
+                    {x_col: df[x_col], "file": "Hybrid", "sensor": "I_BOB [Hybrid]", "value": df[_I_BOB]}
+                )
+            )
 
     if not frames:
         return None
@@ -991,6 +1006,7 @@ def register_sensor_callbacks(prefix: str, supervision: bool = True, hybrid: boo
         State(checklists, "id"),
         State(graphs, "relayoutData"),
         State(graphs, "id"),
+        *database,
         prevent_initial_call=True,
     )
     def _download_csv(
@@ -1002,6 +1018,7 @@ def register_sensor_callbacks(prefix: str, supervision: bool = True, hybrid: boo
         checklist_ids,
         relayouts,
         graph_ids,
+        *selected_db,
     ):
         triggered_id = ctx.triggered_id
         if not isinstance(triggered_id, dict) or not ctx.triggered or not ctx.triggered[0]["value"]:
@@ -1017,7 +1034,18 @@ def register_sensor_callbacks(prefix: str, supervision: bool = True, hybrid: boo
         # the zoom of this group's own graph; they are all synchronised anyway
         relayout_by_group = {g["index"]: r for g, r in zip(graph_ids, relayouts, strict=False)}
         x_range = to_utc_range(zoom_range(relayout_by_group.get(group_name)), selected_x)
-        df = sensor_csv(mrun, selected_file, group_name, values, selected_x, x_range, supervision)
+        df = sensor_csv(
+            mrun,
+            selected_file,
+            selected_assembly,
+            group_name,
+            values,
+            selected_x,
+            x_range,
+            supervision,
+            hybrid,
+            *selected_db,
+        )
         if df is None:
             raise PreventUpdate
         return dcc.send_data_frame(df.to_csv, f"{selected_file}_{group_name}.csv", index=False)

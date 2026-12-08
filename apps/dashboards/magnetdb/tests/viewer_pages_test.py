@@ -155,7 +155,9 @@ def _download(prefix, file, group, sensors, relayout=None, x="timestamp"):
     """Run the CSV download callback for one group."""
     checklist = {"type": _id(prefix, "group-sensors-checklist"), "index": group}
     graph = {"type": _id(prefix, "dynamic-graph"), "index": group}
-    args = [[1], file, ASSEMBLY, x, [sensors], [checklist], [relayout], [graph]]
+    args = [
+        [1], file, ASSEMBLY, x, [sensors], [checklist], [relayout], [graph], *_selected_db(prefix)
+    ]
     return _call(
         f"{prefix}-download-data.data", args, {"type": f"{prefix}-download-btn", "index": group}
     )
@@ -221,6 +223,23 @@ def test_figures_supervision_trace(prefix):
     (fig,) = _figures(prefix, PUPITRE, checked, _id(prefix, "file"))
     assert len(fig.data) == 2
     assert fig.data[1].name == "teb [SUPERVISION]"
+
+
+@pytest.mark.parametrize("sensors", [["Idcct1", "hybrid:I_BOB"], ["hybrid:I_BOB"]])
+def test_csv_includes_the_hybrid_current(hybrid, sensors):
+    df = _csv(_download("fv", PUPITRE, "Courants_Alimentations", sensors))
+    assert df.columns.tolist() == ["timestamp", "file", "sensor", "value [A]"]
+    i_bob = df[df["sensor"] == "I_BOB [Hybrid]"]
+    assert set(i_bob["file"]) == {"Hybrid"}
+    assert set(i_bob["value [A]"].dropna()) == {7000.0}
+    if len(sensors) > 1:  # one value per row of the pupitre file
+        assert i_bob["timestamp"].tolist() == df.loc[df["sensor"] == "Idcct1", "timestamp"].tolist()
+
+
+def test_csv_hybrid_current_follows_the_zoom(hybrid):
+    zoom = {"xaxis.range": ["2025-12-02 14:35:00", "2025-12-02 14:36:00"]}
+    df = _csv(_download("fv", PUPITRE, "Courants_Alimentations", ["hybrid:I_BOB"], relayout=zoom))
+    assert (df["timestamp"].min(), df["timestamp"].max()) == ("2025-12-02 13:35:00", "2025-12-02 13:36:00")
 
 
 def test_hybrid_data_come_from_the_selected_database(hybrid, monkeypatch):
