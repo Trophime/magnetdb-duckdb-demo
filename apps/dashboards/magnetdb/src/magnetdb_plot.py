@@ -50,6 +50,8 @@ _DEFAULT_TYPE_DESCRIPTIONS: dict[str, str] = {
 GROUP_UNIT_OVERRIDES: dict[str, str] = {
     "Hydraulics": "liter / second",
     "Magnetic_Field": "tesla",
+    # the Signal Stats files hold the THD as a ratio (0.056 for 5.6 %)
+    "THD": "percent",
 }
 
 

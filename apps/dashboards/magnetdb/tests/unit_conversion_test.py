@@ -170,3 +170,16 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print(f"{name}: OK")
+
+
+def test_thd_ratio_is_displayed_in_percent():
+    """The THD in the files is a ratio: 0.056 is shown as 5.6 %."""
+    from python_magnetrun.magnetdata_base import _make_ureg
+
+    ureg = _make_ureg()
+    mrun = _FakeMrun({"THD/THD_UHT1_R": ("THD", ureg.dimensionless)})
+    symbol, unit = plot.group_display_unit(mrun, "THD", "THD_UHT1_R")
+    assert (symbol, f"{unit:~P}") == ("THD", "%")
+    values = plot.display_values(np.array([0.056]), mrun, "THD_UHT1_R", "THD", unit)
+    np.testing.assert_allclose(values, [5.6])
+    assert plot.value_column_header(unit) == "value [%]"
