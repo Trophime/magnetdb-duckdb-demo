@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import dash
+import numpy as np
 import pandas as pd
 import pytest
 from dash.exceptions import PreventUpdate
@@ -245,6 +246,32 @@ def test_filter_assemblies_lists_the_newest_first(assemblies):
     ],
 )
 def test_resolve_t0_reference(sources, expected):
+    assert vc.resolve_t0_reference(sources) == expected
+
+
+@pytest.mark.parametrize(
+    "sources, expected",
+    [
+        # as the database gives them: NumPy arrays, here of two files or none
+        (
+            {
+                "sources_overview": np.array(["M9_Overview_250701-1000.tdms", "M9_Overview_250701-1200.tdms"]),
+                "sources_archive": np.array([], dtype=object),
+            },
+            pd.Timestamp("2025-07-01 08:00:00"),
+        ),
+        (
+            {
+                "sources_overview": np.array([], dtype=object),
+                "sources_archive": np.array(["M9_Archive_250701-1005.tdms"]),
+                "sources_pupitre": np.array(["2025.07.01 - 09:59:30.txt", "2025.07.01 - 11:00:00.txt"]),
+            },
+            pd.Timestamp("2025-07-01 08:05:00"),
+        ),
+        ({"sources_overview": None, "sources_pupitre": np.array([], dtype=object)}, None),
+    ],
+)
+def test_resolve_t0_reference_with_arrays(sources, expected):
     assert vc.resolve_t0_reference(sources) == expected
 
 

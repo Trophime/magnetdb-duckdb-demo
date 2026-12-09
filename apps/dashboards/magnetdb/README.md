@@ -41,7 +41,7 @@ Optional:
 
 | Variable | Purpose |
 |---|---|
-| `MAGNETDB_DISPLAY_TZ` | Timezone for displayed timestamps (default `Europe/Paris`) |
+| `MAGNETDB_DISPLAY_TZ` | Timezone for the dates of the tables (default `Europe/Paris`). The graphs always show Paris time, the time of the file names |
 | `MAGNETDB_PROFILE` | Set to enable per-request cProfile — see [PROFILING.md](PROFILING.md) |
 | `MAGNETDB_FILE_TYPE_STYLES` | Override path for file-type plot style config |
 

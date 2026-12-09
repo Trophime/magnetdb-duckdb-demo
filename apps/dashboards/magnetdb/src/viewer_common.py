@@ -1117,8 +1117,8 @@ def resolve_t0_reference(info: dict) -> pd.Timestamp | None:
         Naive UTC time; ``None`` when no file name gives one.
     """
     for key in ("sources_overview", "sources_archive", "sources_pupitre"):
-        files = info.get(key) or []
-        if len(files) == 0:
+        files = info.get(key)  # a NumPy array, which has no truth value
+        if files is None or len(files) == 0:
             continue
         dt_local = parse_filename_timestamp(files[0])
         if dt_local is not None:

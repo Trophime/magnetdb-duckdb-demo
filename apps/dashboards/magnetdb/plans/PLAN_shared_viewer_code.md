@@ -1,6 +1,6 @@
 # Plan: packaging fixes, then shared viewer code (ROADMAP C11)
 
-**Status (2026-12-08): done. Defects 3 and 4 stay open.**
+**Status (2026-12-09): done. Defect 4 fixed on 2026-12-09; defect 3 left as described.**
 
 Related:
 - [REVIEW_readability_maintainability.md](../../../../REVIEW_readability_maintainability.md) §1 (copied
@@ -195,13 +195,19 @@ by the user on 2026-12-08); defects 3 and 4 stay open.
    database selected, the option can be missing or wrong.
 2. **`I_BOB` is not in the CSV.** The File viewer plots it, but the download
    leaves it out; with only `I_BOB` checked, the button does nothing.
-3. **`MAGNETDB_DISPLAY_TZ` is ignored** when a zoom range is converted to UTC:
-   `Europe/Paris` is written in the pages.
+3. **`MAGNETDB_DISPLAY_TZ` is ignored by the graphs** (2026-12-09: wider than the
+   zoom). Curves, incident lines, default ranges and zoom all use Paris time, so
+   they agree with each other; only the tables follow the setting. No effect while
+   it keeps its default, the case on calcul18. Left as is (user, 2026-12-09); the
+   README says so.
 4. **Elapsed time crashes on some records** (found in step 3).
    `_resolve_t0_reference` in `overview_records.py` and `defaults_spikes.py`
    tests `info.get(key) or []` on a NumPy array, which raises `ValueError`
    when the array is empty or has several files. It happens with `t` as the
-   x-axis (on Overview records, only with incidents shown).
+   x-axis (on Overview records, only with incidents shown). **Fixed 2026-12-09**:
+   3 tests; of the 1 939 outputs of the comparison, the 84 that ended with this
+   error now give graphs and CSV files (Defaults & Spikes 76, Overview records 8),
+   and no other output changes.
 5. **The CSV of a graph that followed a zoom holds the whole file** (found in
    step 10, in the old version too). The zoom is applied to the other graphs,
    but the browser does not report it as theirs (`relayoutData`), and the
